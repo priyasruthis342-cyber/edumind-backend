@@ -412,6 +412,7 @@ const geminiRoutes = require('./geminiRoutes');
 app.use('/api/gemini', geminiRoutes);
 // Dedicated Whiteboard AI Math Teacher Solver Endpoint
 app.post('/api/solve', geminiRoutes.handleSolveMath);
+app.post('/api/solve/re-explain', geminiRoutes.handleReExplainStep);
 
 // Dedicated Text-to-Speech Endpoint for AI Math Teacher (Female Voice)
 app.post('/api/tts', async (req, res) => {

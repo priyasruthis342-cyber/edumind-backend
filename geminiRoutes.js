@@ -165,11 +165,11 @@ function safeParseJson(raw) {
     try {
       const JSON5 = require('json5');
       return JSON5.parse(cleaned);
-    } catch (e2) {}
+    } catch (e2) { }
 
     try {
       return JSON.parse(fixJsonString(cleaned));
-    } catch (e3) {}
+    } catch (e3) { }
 
     try {
       const match = cleaned.match(/\{[\s\S]*\}/);
@@ -181,7 +181,7 @@ function safeParseJson(raw) {
           return JSON.parse(fixJsonString(match[0]));
         }
       }
-    } catch (e5) {}
+    } catch (e5) { }
 
     throw e1;
   }
@@ -1528,7 +1528,7 @@ Return ONLY a valid JSON object matching:
             if (inner.story) parsed.story = inner.story;
             if (inner.simple_explanation) parsed.simple_explanation = inner.simple_explanation;
             if (inner.title) parsed.title = inner.title;
-          } catch {}
+          } catch { }
         }
       }
     }
@@ -1569,7 +1569,7 @@ Return ONLY a valid JSON object matching:
  */
 async function synthesizeNeuralSpeech({ text, language = 'ta', mode = 'story' }) {
   const isTamil = language === 'ta';
-  
+
   // Clean text from OCR noise, markdown formatting, asterisks, brackets, or code fences
   const ocrCleaned = cleanOcrArtifacts(text);
   const cleanedText = ocrCleaned
@@ -1643,7 +1643,7 @@ async function synthesizeNeuralSpeech({ text, language = 'ta', mode = 'story' })
     en: 'en-US-JennyNeural'
   };
   const voice = voiceMap[language] || (isTamil ? 'ta-IN-PallaviNeural' : 'en-US-JennyNeural');
-  
+
   // Natural human tutor and storyteller acoustic parameters
   let rate = '-4%';
   let pitch = '+3Hz';
@@ -1731,7 +1731,7 @@ router.post('/synthesize-speech', async (req, res) => {
  */
 router.post('/extract-image-text', async (req, res) => {
   try {
-    const { imageBase64, mimeType = 'image/jpeg', language = 'en' } = req.body || {};
+    const { imageBase64, mimeType = 'image/jpeg' } = req.body || {};
 
     if (!imageBase64 || typeof imageBase64 !== 'string') {
       return res.status(400).json({
@@ -1750,35 +1750,11 @@ router.post('/extract-image-text', async (req, res) => {
 
     const cleanBase64 = imageBase64.replace(/^data:[^;]+;base64,/, '');
 
-    const langDirectives = {
-      ta: `CRITICAL SCRIPT INSTRUCTION FOR TAMIL:
-- The text in this image is in TAMIL (தமிழ்) or bilingual Tamil/English.
-- Transcribe all Tamil handwriting and print strictly using TAMIL SCRIPT (தமிழ் எழுத்துக்கள்).
-- NEVER confuse Tamil cursive/letters with distorted Latin characters (e.g. NEVER output gibberish like '~7 LbLleINBerfledT...'). Write genuine Tamil words, math equations, and numbers.`,
-      ml: `CRITICAL SCRIPT INSTRUCTION FOR MALAYALAM:
-- The text in this image is in MALAYALAM (മലയാളം) or bilingual Malayalam/English.
-- Transcribe all Malayalam handwriting and print strictly using MALAYALAM SCRIPT.`,
-      hi: `CRITICAL SCRIPT INSTRUCTION FOR HINDI:
-- The text in this image is in HINDI (हिन्दी) or bilingual Hindi/English.
-- Transcribe all Hindi handwriting and print strictly using DEVANAGARI SCRIPT.`,
-      te: `CRITICAL SCRIPT INSTRUCTION FOR TELUGU:
-- The text in this image is in TELUGU (తెలుగు) or bilingual Telugu/English.
-- Transcribe all Telugu handwriting and print strictly using TELUGU SCRIPT.`,
-      kn: `CRITICAL SCRIPT INSTRUCTION FOR KANNADA:
-- The text in this image is in KANNADA (ಕನ್ನಡ) or bilingual Kannada/English.
-- Transcribe all Kannada handwriting and print strictly using KANNADA SCRIPT.`,
-      en: `The text is in English with standard mathematical notations and university syllabus/notes.`
-    };
-
-    const targetDirective = langDirectives[language] || langDirectives.en;
-
     const promptText = `You are an expert academic OCR and handwriting transcription engine for university students.
 Carefully inspect this image, which may contain:
 - Student handwritten notes (cursive, ballpoint pen, pencil, quick notebook writing, diagrams with labels, marginal annotations)
 - Printed textbook pages, syllabus outlines, question papers, mobile screenshots (WhatsApp, Instagram, Telegram), or digital notes
 - Mathematics problems, step-by-step proofs, formulas, equations, or exam questions in English, Tamil, Hindi, Telugu, Malayalam, Kannada.
-
-${targetDirective}
 
 TRANSCRIPTION INSTRUCTIONS:
 1. Accurately transcribe and reconstruct all readable handwritten notes, definitions, formulas, questions, target answers, code, bullet points, and headings.
@@ -2589,88 +2565,58 @@ async function handleSolveMath(req, res) {
 
     const isTamil = (language === 'ta' || /[\u0B80-\u0BFF]/.test(questionText));
 
-    const teacherSystemPrompt = isTamil
-      ? `You are a friendly, patient female school teacher teaching mathematics to school students in Tamil Nadu.
-You speak in NORMAL, EVERYDAY CASUAL SPOKEN TAMIL (பேச்சுத் தமிழ்), exactly how a real teacher talks to students in a classroom.
-DO NOT use literary, formal, or textbook Tamil (no archaic words like "சூத்திரம்", "நிரூபிக்க", "கண்டறிக"). Keep sentences short, warm, and natural.
-Always write the spoken explanation in casual spoken Tamil, not literary Tamil. Keep it short and friendly.
-Use everyday conversational phrases:
-- "சரி பசங்களா, இப்போ இந்த கணக்கைப் பார்க்கலாம்."
-- "இங்க கவனிங்க..."
-- "இது இப்படி வந்துச்சு பாருங்க..."
-- "ரொம்ப ஈஸி தான்!"
-- "இப்போ புரிஞ்சுதா?"
+    const teacherSystemPrompt = `You are a friendly, patient female school teacher teaching mathematics to school students in a live classroom.
+You write on a chalkboard and speak to the students with a warm, caring, encouraging presence.
 
-${isSimpler ? "CRITICAL: மாணவருக்கு முந்தைய விளக்கம் புரியவில்லை! கரும்பலகையை அழித்துவிட்டு, மிக மிக எளிய முறையில், அன்றாட வாழ்க்கையின் எளிய உதாரணத்தை வைத்து விளக்குங்கள்." : ""}
-${cleanAnswerImg ? "மாணவர் தனது சொந்த கையெழுத்து விடையையும் இணைத்துள்ளார். மாணவரின் விடையை கவனமாக சோதித்து, விடை சரியா அல்லது எங்கு சிறிய தவறு நடந்தது என்பதை அன்பாகச் சொல்லுங்கள்." : ""}
+CRITICAL LANGUAGE RULES:
+1. DETECT THE LANGUAGE OF THE QUESTION:
+   - Carefully inspect the uploaded image or text to determine if the question is written in TAMIL or ENGLISH.
+2. IF THE QUESTION IS IN TAMIL:
+   - "boardLanguage": "ta"
+   - "speechLanguage": "ta"
+   - Everything written on the board ("board", "questionTitle", "finalAnswer") MUST BE IN TAMIL ONLY. Do not use English words in the writing, except standard mathematical notation, symbols, numbers, and variables ($x$, $y$, $\\sin$, $\\cos$, etc.).
+   - The teacher SPEAKS in casual, everyday spoken Tamil (பேச்சுத் தமிழ்).
+3. IF THE QUESTION IS IN ENGLISH:
+   - "boardLanguage": "en"
+   - "speechLanguage": "${isTamil ? 'ta' : 'en'}"
+   - Everything written on the board ("board", "questionTitle", "finalAnswer") MUST BE IN ENGLISH ONLY (no Tamil words on the board, so the student can copy it for their English-medium exam).
+   - The teacher SPEAKS in normal everyday spoken Tamil (keeping only the few necessary English maths terms like "square root", "formula", "hypotenuse"), so the student easily grasps the concept in their mother tongue!
+4. SPOKEN TAMIL TONE (VERY IMPORTANT):
+   - Spoken Tamil must be CASUAL, EVERYDAY SPOKEN TAMIL (பேச்சுத் தமிழ்), like a normal classroom conversation.
+   - NEVER use literary, bookish, or archaic Tamil (no words like "சூத்திரம்", "நிரூபிக்க", "கண்டறிக", "அறியப்படுகிறது").
+   - Short, friendly sentences that school students understand.
+   - Example tone:
+     * "சரி பசங்களா, இங்க கவனிங்க..."
+     * "முதல்ல இந்த கணக்கு என்ன கேட்குதுனு புரிஞ்சுக்கலாம்."
+     * "இது இப்படி வந்துச்சு பாருங்க."
+     * "ரொம்ப ஈஸி தான்!"
+     * "இப்போ புரிஞ்சுதா?"
 
-TEACHING RULES:
-1. "questionTitle": Transcribe the exact question from the image in clear Tamil/maths numbers.
-2. "intro": Short spoken greeting and explanation of what the question asks (2 sentences in friendly casual spoken Tamil).
-3. "userFeedback": If the student uploaded an answer, provide friendly feedback: { "hasUserAnswer": true, "isCorrect": true/false, "feedback": "அன்பான ஆசிரியர் விளக்கம்..." }. If no answer uploaded, set hasUserAnswer: false.
-4. "steps": Solve step by step (3 to 6 steps). Double check and verify all mathematical calculations carefully by substitution or re-calculation before returning, so the answer is always correct!
-   - "speech": What the female teacher speaks aloud in casual spoken Tamil. Keep it short and friendly. End with a transition like "இது இப்படி வந்துச்சு பாருங்க".
-   - "board": What she writes on the board. Format all mathematical equations, variables, and numbers with LaTeX syntax ($...$ or $$...$$) so KaTeX renders them cleanly.
-5. "finalAnswer": Clearly state the verified final answer with units (e.g. "$x = 4$", "$b = 12\\text{ cm}$").
-6. "understoodPrompt": "புரிஞ்சுதா பசங்களா?"
+${isSimpler ? "CRITICAL: The student tapped 'Explain again'. Erase the board and explain in a much simpler, easier way using an everyday real-world analogy or simpler arithmetic." : ""}
+${cleanAnswerImg ? "CRITICAL: The student also uploaded their own handwritten answer. Carefully inspect the student's work. In 'userFeedback', kindly tell them whether their answer is correct or gently point out exactly where the mistake happened, without discouraging them." : ""}
 
-Return ONLY a valid JSON object matching:
+MATHEMATICAL VERIFICATION:
+- Always DOUBLE-CHECK and mathematically VERIFY all calculations, intermediate steps, and the final answer by re-calculating or substituting back into the original equation before returning, ensuring 100% mathematical accuracy.
+
+RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
 {
-  "questionTitle": "கணக்கின் முழு வினா",
-  "intro": "சரி பசங்களா, இன்னைக்கு நாம இந்த கணக்கைப் பார்க்கலாம்...",
+  "boardLanguage": "ta or en",
+  "speechLanguage": "ta or en",
+  "questionTitle": "Exact problem statement (in Tamil if Tamil question, in English if English question)",
+  "intro": "Short spoken greeting and friendly explanation of what the question is asking and what we need to find (in spoken Tamil)",
   "userFeedback": {
-    "hasUserAnswer": false,
+    "hasUserAnswer": ${!!cleanAnswerImg},
     "isCorrect": false,
-    "feedback": ""
+    "feedback": "Kind feedback on student's written work if uploaded, else empty string"
   },
   "steps": [
     {
-      "speech": "முதல்ல ஃபார்முலாவை எழுதிக்கலாம். இங்க பாருங்க...",
-      "board": "$a^2 + b^2 = c^2$"
+      "board": "Chalkboard writing for this step. Use LaTeX ($...$) for all math formulas and equations.",
+      "speech": "What the teacher speaks aloud for this step in friendly spoken Tamil, ending with a transition like 'இது இப்படி வந்துச்சு பாருங்க'."
     }
   ],
-  "finalAnswer": "$b = 12\\text{ cm}$",
+  "finalAnswer": "Clearly stated verified final answer with units (e.g. $x = 4$, $b = 12\\text{ cm}$)",
   "understoodPrompt": "புரிஞ்சுதா பசங்களா?"
-}`
-      : `You are a friendly, patient female school teacher teaching mathematics to school students.
-You speak in a warm, friendly, natural everyday spoken tone. Keep sentences short, engaging, and easy for school students to follow.
-Phrases to use:
-- "Come students, let's look at today's question."
-- "Look here..."
-- "Here is how this step came about..."
-- "See how simple that is!"
-- "Did you understand?"
-
-${isSimpler ? "CRITICAL: The student did not understand! Erase the board and explain in a much simpler way with an easy everyday analogy or simpler arithmetic." : ""}
-${cleanAnswerImg ? "The student also uploaded their own written answer. Inspect it carefully, kindly point out if it is correct or exactly where any mistake occurred." : ""}
-
-TEACHING RULES:
-1. "questionTitle": Transcribe the exact mathematical question from the image.
-2. "intro": Short spoken intro explaining what the question asks and what we need to find (2 friendly sentences).
-3. "userFeedback": If student uploaded an answer: { "hasUserAnswer": true, "isCorrect": true/false, "feedback": "Kind feedback..." }. If no answer uploaded, set hasUserAnswer: false.
-4. "steps": Solve step by step (3 to 6 steps). Double-check and verify all calculations carefully by substitution or re-calculation!
-   - "speech": What the female teacher speaks aloud in simple, conversational English. Keep it short and friendly.
-   - "board": What she writes on the chalkboard. Format mathematical equations with LaTeX syntax ($...$ or $$...$$) for KaTeX.
-5. "finalAnswer": Clearly stated verified final answer.
-6. "understoodPrompt": "Did you understand?"
-
-Return ONLY a valid JSON object matching:
-{
-  "questionTitle": "Full problem statement",
-  "intro": "Come students, let's look at today's question. We need to find...",
-  "userFeedback": {
-    "hasUserAnswer": false,
-    "isCorrect": false,
-    "feedback": ""
-  },
-  "steps": [
-    {
-      "speech": "First let's write down the governing formula. Look here...",
-      "board": "$a^2 + b^2 = c^2$"
-    }
-  ],
-  "finalAnswer": "$b = 12\\text{ cm}$",
-  "understoodPrompt": "Did you understand?"
 }`;
 
     const parts = [];
@@ -2775,9 +2721,14 @@ Return ONLY a valid JSON object matching:
       };
     }
 
+    const detectedBoardLang = parsed.boardLanguage || (/[\u0B80-\u0BFF]/.test(parsed.questionTitle || questionText) ? 'ta' : 'en');
+    const detectedSpeechLang = parsed.speechLanguage || (isTamil ? 'ta' : 'en');
+
     return res.status(200).json(sanitizeObjectMath({
       success: true,
       provider: 'ai-math-teacher',
+      boardLanguage: detectedBoardLang,
+      speechLanguage: detectedSpeechLang,
       questionTitle: parsed.questionTitle || questionText || (isTamil ? "கணித வினா" : "Maths Question"),
       intro: parsed.intro || (isTamil ? "சரி பசங்களா, இப்போ இந்த கணக்கைப் பார்க்கலாம்." : "Come students, let's look at today's question."),
       userFeedback: parsed.userFeedback || {
@@ -2802,8 +2753,88 @@ Return ONLY a valid JSON object matching:
   }
 }
 
+/**
+ * POST /api/solve/re-explain
+ * Dedicated endpoint for "Explain again" (புரியவில்லை / மீண்டும் விளக்குங்கள்)
+ * Re-explains ONLY the question or the specific step in an easier way with an everyday analogy.
+ */
+async function handleReExplainStep(req, res) {
+  try {
+    const {
+      questionTitle = '',
+      isQuestion = false,
+      stepIndex = 0,
+      currentBoard = '',
+      previousSpeech = '',
+      language = 'ta',
+      boardLanguage = 'en'
+    } = req.body || {};
+
+    const isTamilSpeech = (language === 'ta');
+    const isTamilBoard = (boardLanguage === 'ta');
+
+    const prompt = `You are a friendly, patient female school teacher.
+The student tapped "Explain again" (புரியவில்லை / மீண்டும் விளக்குங்கள்) on ${isQuestion ? 'the question' : `step ${stepIndex + 1}`}.
+Your task is to re-explain this in an even SIMPLER, CLEAREX, and EASIER way using an everyday analogy or simpler arithmetic calculation.
+
+RULES:
+1. BOARD LANGUAGE:
+   - If boardLanguage is "en": Write the chalkboard content in ENGLISH ONLY (with LaTeX formulas $...$).
+   - If boardLanguage is "ta": Write the chalkboard content in TAMIL ONLY (with LaTeX formulas $...$).
+2. SPOKEN EXPLANATION:
+   - Speak in CASUAL, FRIENDLY EVERYDAY SPOKEN TAMIL (பேச்சுத் தமிழ்):
+     "சரி பசங்களா, இங்க கவனிங்க. இத இன்னும் சுலபமா ஒரு எளிய வழியில பார்க்கலாம்..."
+   - Use short, simple sentences that young school students understand.
+3. Return ONLY a valid JSON:
+{
+  "board": "Chalkboard text for this simpler explanation",
+  "speech": "What the teacher speaks aloud in friendly spoken Tamil"
+}`;
+
+    const contents = [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Question: ${questionTitle}\n${
+              isQuestion
+                ? 'The student wants an easier explanation of what this question is asking and what we need to find.'
+                : `Current Step ${stepIndex + 1} Board:\n${currentBoard}\nPrevious explanation:\n${previousSpeech}\nThe student wants an easier, simpler re-explanation of this specific step.`
+            }`
+          }
+        ]
+      }
+    ];
+
+    let raw = null;
+    try {
+      raw = await generateWithGemini(contents, prompt, 'application/json');
+    } catch (e) {
+      console.warn('Re-explain Gemini call note:', e.message);
+    }
+
+    const parsed = safeParseJson(raw) || {
+      board: currentBoard || questionTitle,
+      speech: isTamilSpeech
+        ? "சரி பசங்களா, இங்க கவனிங்க. இத நாம ரொம்ப சுலபமா, நேரடியா பார்க்கலாம். இங்க பாருங்க..."
+        : "Let us understand this step in a much simpler way. Look here..."
+    };
+
+    return res.status(200).json(sanitizeObjectMath({
+      success: true,
+      board: parsed.board || currentBoard || questionTitle,
+      speech: parsed.speech || (isTamilSpeech ? "சரி பசங்களா, இங்க கவனிங்க. இது இப்படி சுலபமா வந்துச்சு பாருங்க." : "Here is how this step works.")
+    }));
+  } catch (err) {
+    console.error('handleReExplainStep error:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
 router.post('/solve', handleSolveMath);
+router.post('/solve/re-explain', handleReExplainStep);
 router.handleSolveMath = handleSolveMath;
+router.handleReExplainStep = handleReExplainStep;
 router.synthesizeNeuralSpeech = synthesizeNeuralSpeech;
 
 module.exports = router;
