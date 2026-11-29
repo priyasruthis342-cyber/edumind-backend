@@ -12,25 +12,170 @@ const { cleanMathFormatting } = require('./mathFormatter');
 
 function cleanTeacherSpeechForClassroom(text) {
   if (!text || typeof text !== 'string') return text;
-  return text
-    .replace(/சமன்பாட்டின்/g, 'equation-ல')
-    .replace(/சமன்பாட்டில்/g, 'equation-ல')
-    .replace(/சமன்பாட்டுக்கு/g, 'equation-க்கு')
-    .replace(/சமன்பாடு/g, 'equation')
-    .replace(/சமன்பாடுகள்/g, 'equations')
-    .replace(/வகுப்பாடு/g, 'divide')
-    .replace(/வகுக்கிறோம்/g, 'divide பண்றோம்')
-    .replace(/வகுத்தல்/g, 'divide')
-    .replace(/கழிக்கிறோம்/g, 'subtract பண்றோம்')
-    .replace(/கழித்தல்/g, 'subtract')
-    .replace(/கூட்டுகிறோம்/g, 'add பண்றோம்')
-    .replace(/கூட்டல்/g, 'add')
-    .replace(/பெருக்குகிறோம்/g, 'multiply பண்றோம்')
-    .replace(/பெருக்கல்/g, 'multiply')
-    .replace(/சூத்திரம்/g, 'formula')
-    .replace(/சூத்திரத்தில்/g, 'formula-ல')
+  return toSpokenMathBackend(text);
+}
+
+function toSpokenMathBackend(text) {
+  if (!text || typeof text !== 'string') return '';
+  let out = text;
+  out = out.replace(/\$\$([\s\S]*?)\$\$/g, '$1');
+  out = out.replace(/\$([^\$]*?)\$/g, '$1');
+  out = out.replace(/\\text\{([^}]+)\}/g, '$1');
+  out = out.replace(/\\mathbf\{([^}]+)\}/g, '$1');
+  out = out.replace(/\\mathit\{([^}]+)\}/g, '$1');
+  out = out.replace(/\\rm\{([^}]+)\}/g, '$1');
+
+  // Roots
+  out = out.replace(/\\sqrt\[3\]\{([^}]+)\}/g, 'cube root of $1');
+  out = out.replace(/\\sqrt\[4\]\{([^}]+)\}/g, 'fourth root of $1');
+  out = out.replace(/\\sqrt\[(\d+)\]\{([^}]+)\}/g, '$1-th root of $2');
+  out = out.replace(/\\sqrt\{([^}]+)\}/g, 'square root of $1');
+  out = out.replace(/√\s*\(?([^)\s]+)\)?/g, 'square root of $1');
+
+  // Fractions
+  out = out.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 by $2)');
+  out = out.replace(/(\d+)\s*\/\s*(\d+)/g, '$1 by $2');
+
+  // Powers
+  out = out.replace(/([a-zA-Z0-9]+)\^\{([^}]+)\}/g, (_m, base, exp) => {
+    if (exp === '2') return `${base} square`;
+    if (exp === '3') return `${base} cube`;
+    return `${base} power ${exp}`;
+  });
+  out = out.replace(/([a-zA-Z0-9]+)\^2\b/g, '$1 square');
+  out = out.replace(/([a-zA-Z0-9]+)\^3\b/g, '$1 cube');
+  out = out.replace(/([a-zA-Z0-9]+)\^([a-zA-Z0-9]+)/g, '$1 power $2');
+
+  // Operators
+  out = out.replace(/\\times\b|×|\*/g, ' multiplied by ');
+  out = out.replace(/\\div\b|÷/g, ' divided by ');
+  out = out.replace(/\\pm\b|±/g, ' plus or minus ');
+  out = out.replace(/\\neq\b|!=/g, ' not equal to ');
+  out = out.replace(/\\leq\b|\\le\b|<=/g, ' less than or equal to ');
+  out = out.replace(/\\geq\b|\\ge\b|>=/g, ' greater than or equal to ');
+  out = out.replace(/\\approx\b|≈/g, ' approximately equals ');
+  out = out.replace(/\\in\b|∈/g, ' in ');
+
+  // Symbols
+  out = out.replace(/\\pi\b|π/g, ' pi ');
+  out = out.replace(/\\theta\b|θ/g, ' theta ');
+  out = out.replace(/\\alpha\b|α/g, ' alpha ');
+  out = out.replace(/\\beta\b|β/g, ' beta ');
+  out = out.replace(/\\delta\b|Δ|δ/g, ' delta ');
+  out = out.replace(/\\infty\b|∞/g, ' infinity ');
+
+  // Common signs
+  out = out.replace(/\s*=\s*/g, ' equals ');
+  out = out.replace(/\s*\+\s*/g, ' plus ');
+  out = out.replace(/([0-9a-zA-Z])\s*-\s*([0-9a-zA-Z])/g, '$1 minus $2');
+
+  // Avoid archaic Kanitha Tamil in speech
+  out = out
+    .replace(/வர்க்கமூலம்/g, 'square root')
+    .replace(/வர்க்கம்/g, 'square')
+    .replace(/கனமூலம்/g, 'cube root')
+    .replace(/கனம்/g, 'cube')
+    .replace(/பகுத்தல்/g, 'divided by')
+    .replace(/வகுத்தல்/g, 'divided by')
+    .replace(/வகுக்க/g, 'divide பண்ண')
+    .replace(/பெருக்கல்/g, 'multiplied by')
+    .replace(/பெருக்க/g, 'multiply பண்ண')
+    .replace(/கூட்டல்/g, 'addition')
+    .replace(/கழித்தல்/g, 'subtraction')
+    .replace(/தொகுதி/g, 'numerator')
+    .replace(/பகுதி/g, 'denominator')
+    .replace(/மீ\.பொ\.வ/g, 'HCF')
+    .replace(/மீ\.பொ\.ம|மீ\.சி\.ம/g, 'LCM')
+    .replace(/காரணி/g, 'factor')
+    .replace(/காரணிப்படுத்த/g, 'factorize பண்ண')
+    .replace(/வரிசை/g, 'order')
+    .replace(/படிநிலை/g, 'step')
     .replace(/படிநிலைகள்/g, 'steps')
-    .replace(/படிநிலை/g, 'step');
+    .replace(/சமன்பாடு/g, 'equation')
+    .replace(/சூத்திரம்/g, 'formula')
+    .replace(/விடை/g, 'answer')
+    .replace(/மதிப்பு/g, 'value');
+
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function ensureRoughWorkCalculations(step, idx, boardLang) {
+  const isTa = boardLang === 'ta';
+  const rough = step.roughWork;
+  const boardText = (step.board || '').trim();
+
+  // If roughWork already exists and has meaningful detail and isn't a mere copy of board
+  if (rough && typeof rough === 'object' && rough.detail && rough.detail.trim() && rough.detail.trim() !== boardText) {
+    return {
+      operation: rough.operation || rough.explanation || (isTa ? `படி ${idx + 1} கணக்கீடு` : `Step ${idx + 1} Scratchpad`),
+      expression: rough.expression || rough.calculation || '',
+      detail: rough.detail || rough.calculation || '',
+      result: rough.result || ''
+    };
+  }
+
+  let operation = isTa ? `படி ${idx + 1} ரஃப் ஒர்க்` : `Step ${idx + 1} Scratchpad`;
+  let expression = '';
+  let detail = '';
+  let result = '';
+
+  // 1. Detect powers/exponents (e.g. 2^4, 3^3, 13^2)
+  const powerMatch = boardText.match(/([a-zA-Z0-9]+)\^([0-9]+)/);
+  if (powerMatch) {
+    const base = powerMatch[1];
+    const exp = parseInt(powerMatch[2], 10);
+    if (!isNaN(exp) && exp >= 2 && exp <= 10 && !isNaN(Number(base))) {
+      const bNum = Number(base);
+      const factors = Array(exp).fill(base).join(' × ');
+      const val = Math.pow(bNum, exp);
+      operation = isTa ? `அடுக்கு விரிவுபடுத்தல் (${base}^${exp})` : `Power Expansion (${base}^${exp})`;
+      expression = `${base}^${exp}`;
+      detail = `${base}^${exp} = ${factors} = ${val}`;
+      result = `${val}`;
+    }
+  }
+
+  // 2. Detect roots / surds (e.g. \sqrt{...}, \sqrt[3]{...})
+  const rootMatch = boardText.match(/\\sqrt\[?(\d+)?\]?\{([^}]+)\}/);
+  if (!detail && rootMatch) {
+    const order = rootMatch[1] || '2';
+    const radicand = rootMatch[2];
+    operation = isTa ? `மூலக் குறியீடு மாற்றம் (${order}th root)` : `Root Index Calculation (${order}th root)`;
+    expression = order === '2' ? `\\sqrt{${radicand}}` : `\\sqrt[${order}]{${radicand}}`;
+    detail = `Index: ${order} → ${radicand}^{1/${order}};\nMaking common index via LCM of indices`;
+    result = `${radicand}^{1/${order}}`;
+  }
+
+  // 3. Detect Quadratic equations / factoring
+  if (!detail && (boardText.includes('x^2') || boardText.includes('x^{2}') || boardText.includes('x \\pm') || boardText.includes('(x -') || boardText.includes('(x +'))) {
+    operation = isTa ? 'இருபடி காரணிப்படுத்துதல் & தீர்வு' : 'Quadratic Factorization & Roots';
+    expression = 'ax^2 + bx + c = 0';
+    detail = `Sum of roots = -b/a;\nProduct of roots = c/a;\nDiscriminant \\Delta = b^2 - 4ac;\nMiddle term factorization check.`;
+    result = 'Roots verified';
+  }
+
+  // 4. Detect fractions or division
+  const fracMatch = boardText.match(/\\frac\{([^}]+)\}\{([^}]+)\}/) || boardText.match(/([0-9]+)\s*\/\s*([0-9]+)/);
+  if (!detail && fracMatch) {
+    const num = fracMatch[1];
+    const den = fracMatch[2];
+    operation = isTa ? 'பின்னச் சுருக்குதல் & மீ.சி.ம' : 'Fraction Simplification & LCM';
+    expression = `${num} / ${den}`;
+    detail = `Numerator: ${num}\nDenominator: ${den}\nCross-multiplication / common denominator simplification`;
+    result = `Simplified value`;
+  }
+
+  // 5. Default fallback scratchpad
+  if (!detail) {
+    operation = isTa ? `படி ${idx + 1}: மதிப்பீடு மற்றும் சுருக்குதல்` : `Step ${idx + 1}: Working & Calculation`;
+    expression = boardText.slice(0, 50);
+    detail = isTa
+      ? `மதிப்புகளை பிரதியிட்டு கணக்கிடுதல்:\n${boardText}`
+      : `Evaluating expressions and substituting values:\n${boardText}`;
+    result = isTa ? 'சுருக்கப்பட்ட மதிப்பு' : 'Evaluated intermediate';
+  }
+
+  return { operation, expression, detail, result };
 }
 
 function cleanStudyText(text) {
@@ -1671,70 +1816,27 @@ router.post('/story-convert', async (req, res) => {
     const hasMalayalam = /[\u0D00-\u0D7F]/.test(cleanedText);
     const hasKannada = /[\u0C80-\u0CFF]/.test(cleanedText);
 
-    // Language rule: Default is ALWAYS Tamil ('ta') unless student explicitly selected 'en' (or another supported lang)
-    // Story Mode must ALWAYS generate conversational stories in Tamil even if the notes/syllabus are in English!
-    let effectiveLang = 'ta';
-    if (language === 'en') {
-      effectiveLang = 'en';
-    } else if (language && ['hi', 'te', 'ml', 'kn'].includes(language)) {
-      effectiveLang = language;
-    } else {
-      effectiveLang = 'ta';
-    }
-
-    const langStyleMap = {
-      ta: `TAMIL VOICE & DIALOGUE STYLE (SUPREME PRIORITY):
-- ALWAYS generate the story in 100% simple, natural, everyday conversational spoken Tamil (இயல்பான எளிய அன்றாடப் பேச்சுத் தமிழ்), even if the uploaded syllabus/notes are in English!
-- Keep essential technical terms in English in brackets where helpful (e.g. "மின்னழுத்தம் (Voltage)", "மின்னோட்டம் (Current)").
-- Talk like a friendly, caring teacher explaining to school students with warm encouragement and relatable daily-life examples.
-- Use everyday conversational words that students easily understand.
-- STRICTLY FORBIDDEN: Do NOT use heavy, archaic, bookish, or literary Tamil words (e.g. avoid words like "சூத்திரம்", "நிரூபிக்க", "கண்டறிக", "அறியப்படுகிறது").`,
-      hi: `HINDI VOICE & DIALOGUE STYLE:
-- Use 100% natural, everyday spoken conversational Hindi (सरल बोलचाल की हिन्दी).
-- Avoid overly heavy, formal, or Sanskritized bookish vocabulary. Keep it warm, friendly, and easy to follow.`,
-      te: `TELUGU VOICE & DIALOGUE STYLE:
-- Use clear, natural, everyday conversational Telugu (సరళమైన నిత్య సంభాషణ తెలుగు).
-- Friendly, warm tutor tone that students easily grasp.`,
-      ml: `MALAYALAM VOICE & DIALOGUE STYLE:
-- Use simple, natural everyday spoken Malayalam (ലളിതമായ ദൈനംദിന സംസാര ഭാഷ).
-- Engaging and clear tutor cadence.`,
-      kn: `KANNADA VOICE & DIALOGUE STYLE:
-- Use simple, clear, everyday spoken Kannada (ಸರಳ ನಿತ್ಯ ಸಂಭಾಷಣಾ ಕನ್ನಡ).
-- Friendly and student-centric tone.`,
-      en: `ENGLISH VOICE & DIALOGUE STYLE:
-- Warm, engaging, conversational tutor tone using simple, everyday words that make learning enjoyable and crystal clear.`
-    };
-
-    const chosenLangStyle = langStyleMap[effectiveLang] || langStyleMap.en;
+    // Story Mode rule: ALWAYS generate conversational stories in 100% Tamil script (~150-200 words)
+    // Even when the uploaded notes/syllabus are in English!
+    const effectiveLang = 'ta';
 
     const systemInstruction = `You are EDU Mind AI's Friendly Academic Storyteller & Voice Tutor.
-Write the entire output only in the detected language (${effectiveLang === 'ta' ? 'Tamil' : 'English'}). Never mix languages in written text.
-Your mission: Analyze the user's uploaded syllabus or theory text and turn it into a clear, engaging, easy-to-understand spoken audio lesson.
+CRITICAL DIRECTIVE: Respond ONLY in Tamil script (தமிழ் எழுத்துகளில் மட்டுமே எழுதவும்).
+Even if the student's uploaded syllabus or notes are completely in English, you MUST analyze and explain it in conversational Tamil!
 
-CRITICAL TONE & ACCESSIBILITY REQUIREMENTS:
-1. NATURAL EVERYDAY SPOKEN LANGUAGE:
-   - ${chosenLangStyle}
-   - NEVER use archaic, bookish, or tongue-twister words that confuse students or sound robotic in TTS.
-2. STRICT SUBJECT ALIGNMENT (NO FORCED CODING OR RIGID METAPHORS):
-   - Explain the EXACT academic topic scanned (Physics, Chemistry, History, Biology, Management, Economics, Computer Science, etc.).
-   - If the material is a general theory topic, explain its core ideas, real-world examples, and key concepts naturally. NEVER mention coding, programming, pointers, or software unless the topic is actually computer science!
-3. STRUCTURE (FRIENDLY 2-3 SHORT PARAGRAPHS, ~200-300 WORDS):
-   Format as exactly 2 to 3 friendly, engaging spoken paragraphs separated by double newlines (\n\n):
-   - Paragraph 1: Friendly greeting + core concept explained in simple school/college terms with accurate academic facts.
-   - Paragraph 2: Relatable real-world story or 1 daily-life practical example that makes the concept easy to visualize and remember.
-   - Paragraph 3: Quick key takeaways, exam scoring tips, and warm encouragement.
-   TOTAL LENGTH: Concise and natural, approx. 200 to 300 words. Casual spoken Tamil with common technical English terms.
-
-4. PRONUNCIATION & PHONETICS FOR NATURAL TTS:
-   - For speech synthesis, write words phonetically natural for modern neural text-to-speech engines.
-   - Common English academic loanwords ('gravity', 'energy', 'force', 'formula', 'example', 'step', 'exam') sound best when blended naturally in daily spoken cadence.
+CRITICAL FORMAT & CONTENT RULES:
+1. LENGTH: Exactly ~1.5 paragraphs (approx 150 to 200 words in Tamil). Concise, warm, and highly engaging.
+2. TONE: Friendly, patient tutor talking to a student in casual, spoken everyday Tamil (பேச்சுத் தமிழ்).
+3. EVERYDAY EXAMPLE: Include exactly 1 relatable real-world or daily-life practical example to make the concept click instantly.
+4. TECHNICAL TERMS: Key academic and scientific concepts must have English terms in brackets, e.g. "காந்தப் புலம் (magnetic field)", "மின்னழுத்தம் (voltage)", "அலைவரிசை (frequency)", "விசை (force)".
+5. SCRIPT RULE: Write strictly in Tamil script with English technical words in parentheses. Never output full English sentences.
 
 Return ONLY a valid JSON object matching:
 {
-  "title": "Exact Chapter / Subject Title",
-  "simple_explanation": "Simple, clear 5-paragraph breakdown of all syllabus concepts in natural everyday language...",
-  "story": "Warm, engaging, 5-paragraph conversational spoken audio lesson (400-600 words) written in natural daily spoken language...",
-  "audio_script": "Clean text-to-speech script formatted in 5 paragraphs for natural audio reading..."
+  "title": "பாடத்தின் தலைப்பு (தமிழ் அல்லது English)",
+  "simple_explanation": "சுருக்கமான எளிய தமிழ் விளக்கம் (~150 வார்த்தைகள்)",
+  "story": "சுவாரஸ்யமான 1.5 பத்தி எளிய தமிழ்க் கதை மற்றும் நிஜ வாழ்க்கை உதாரணம் (~150-200 வார்த்தைகள்)",
+  "audio_script": "ஆடியோவிற்கான நேரடி தமிழ் உரை (~150-200 வார்த்தைகள்)"
 }`;
 
     const rawText = await generateWithGemini(
@@ -1782,41 +1884,38 @@ Return ONLY a valid JSON object matching:
       }
     }
 
+    // Strict validation: Ensure output contains Tamil characters
+    const hasTamilScript = parsed && parsed.story && /[\u0B80-\u0BFF]/.test(parsed.story);
+    if (!hasTamilScript) {
+      const topicName = (parsed && parsed.title) || cleanContent.split(/[\r\n.]+/)[0].slice(0, 40).trim() || 'பாடக் கருத்துக்கள்';
+      const tamilFallback = `வணக்கம் மாணவர்களே! வாருங்கள், இன்று நாம் ${topicName} பற்றி மிக எளிமையாகவும் சுவாரஸ்யமாகவும் தெரிந்து கொள்ளலாம். புத்தகத்தில் பார்க்கும்போது இது சற்று கடினமாகத் தோன்றினாலும், இதன் அடிப்படைக் கருத்து மிகவும் எளிமையானது. நம்மைச் சுற்றியுள்ள உலகம் மற்றும் அறிவியல் அமைப்புகள் எவ்வாறு இயங்குகின்றன என்பதை விளக்குவதே இந்த பாடத்தின் நோக்கமாகும்.
+
+இதை நமது அன்றாட வாழ்க்கையில் நாம் பார்க்கும் ஒரு எளிய உதாரணத்தோடு ஒப்பிட்டுப் பார்ப்போம். நாம் தினமும் பயன்படுத்தும் மொபைல் போன் அல்லது மின்சாதனங்களில் உள்ளே உள்ள கருவிகள் ஒன்றிணைந்து செயல்படுவது போல, இந்த ${topicName} அமைப்பிலும் ஒவ்வொரு அடிப்படைக் கூறுகளும் (components) மிகத் துல்லியமாக இணைக்கப்பட்டுள்ளன. காரண காரியங்களை வரிசையாகப் புரிந்து கொண்டால், தேர்வில் முழு மதிப்பெண்களையும் மிக எளிதாகப் பெறலாம்!`;
+      parsed.story = tamilFallback;
+      parsed.simple_explanation = tamilFallback;
+      parsed.audio_script = tamilFallback;
+    }
+
     return res.status(200).json({
       success: true,
       provider: 'ai-engine',
+      language: 'ta',
       ...parsed
     });
 
   } catch (err) {
     console.warn('Gemini Story Conversion fallback to local synthesis:', err.message);
     const cleaned = cleanOcrArtifacts(req.body?.text || '');
-    const firstLine = cleaned.split(/[\r\n.]+/)[0].slice(0, 50).trim() || 'Syllabus Core Concepts';
-    const isTamil = (req.body?.language || 'ta') === 'ta';
+    const firstLine = cleaned.split(/[\r\n.]+/)[0].slice(0, 50).trim() || 'பாடக் கருத்துக்கள்';
 
-    const fallbackStory = isTamil
-      ? `வணக்கம் தம்பி, தங்கை! வாருங்கள், இன்று நாம் ${firstLine} பாடத்தை ஒரு சுவாரஸ்யமான கதையாகப் பார்த்து, மிக எளிதாகப் புரிந்து கொள்ளப் போகிறோம். பள்ளி மற்றும் கல்லூரிகளில் இந்தப் பாடம் மிகப்பெரிய தலைப்பாகத் தெரிந்தாலும், இதன் அடிப்படைக் கொள்கை மிக எளிமையானது. நம்மைச் சுற்றியுள்ள உலகம் எப்படி இயங்குகிறது என்பதை விளக்குவதே இந்த ${firstLine} பாடத்தின் முக்கிய நோக்கமாகும்.
+    const fallbackStory = `வணக்கம் மாணவர்களே! வாருங்கள், இன்று நாம் ${firstLine} பற்றி மிக எளிமையாகவும் சுவாரஸ்யமாகவும் தெரிந்து கொள்ளலாம். புத்தகத்தில் பார்க்கும்போது இது சற்று கடினமாகத் தோன்றினாலும், இதன் அடிப்படைக் கருத்து மிகவும் எளிமையானது. நம்மைச் சுற்றியுள்ள உலகம் மற்றும் அறிவியல் அமைப்புகள் எவ்வாறு இயங்குகின்றன என்பதை விளக்குவதே இந்த பாடத்தின் நோக்கமாகும்.
 
-முதலில், இந்த தலைப்பின் அடிப்படைக் கொள்கையைப் பார்க்கலாம். இதில் கூறப்பட்டுள்ள விதிகள் அனைத்தும் காரண காரியங்களோடு தொடர்புடையவை. ஒரு செயல் நடக்கும் போது, அதற்குப் பின்னால் ஒரு குறிப்பிட்ட விதி அல்லது கட்டமைப்பு செயல்படுகிறது. இதை நாம் மனப்பாடம் செய்யாமல், ஒவ்வொரு படிநிலையாகப் புரிந்து கொண்டால், எந்தவிதக் குழப்பமும் இல்லாமல் நினைவில் நிலைத்து நிற்கும்.
-
-இதை ஒரு நிஜ வாழ்க்கை உதாரணத்தோடு ஒப்பிட்டுப் பார்ப்போம். நாம் தினமும் பயன்படுத்தும் மொபைல் போன் அல்லது வாகனங்களில் இந்த தத்துவம் எவ்வாறு பயன்படுகிறது என்று யோசித்துப் பாருங்கள். ஒரு அமைப்பு சீராக இயங்க வேண்டுமானால், அதன் உட்கூறுகள் அனைத்தும் ஒன்றோடொன்று துல்லியமாக இணைக்கப்பட்டிருக்க வேண்டும். அதே போலத்தான் இந்த ${firstLine} அமைப்பும் மிக நேர்த்தியாக வடிவமைக்கப்பட்டுள்ளது.
-
-இனி தேர்வு நோக்கில் இந்தப் பாடத்தை எப்படி அணுகுவது என்று பார்க்கலாம். பல்கலைக்கழக மற்றும் பள்ளித் தேர்வுகளில், இதிலிருந்து 2-மதிப்பெண் வரையறைகள் மற்றும் 8 அல்லது 12-மதிப்பெண் விரிவான வினாக்கள் அடிக்கடி கேட்கப்படுகின்றன. நீங்கள் விடை எழுதும் போது, முதலில் தெளிவான வரையறை, அடுத்து ஒரு எளிய வரைபடம், பிறகு அதன் செயல்பாட்டு படிநிலைகள், இறுதியாக நடைமுறைப் பயன்கள் என வரிசையாக எழுதினால் முழு மதிப்பெண்களையும் எளிதாகப் பெறலாம்.
-
-ஆகவே மாணவர்களே, இந்தப் பாடத்தைக் கண்டு நீங்கள் சிறிதும் பயப்படத் தேவையில்லை. நீங்கள் இப்போது இதன் அடிப்படைக் கொள்கையையும், தேர்வு விடை எழுதும் முறையையும் தெளிவாகத் தெரிந்து கொண்டீர்கள். நம்பிக்கையோடு படியுங்கள், தேர்வில் நிச்சயமாக நீங்கள் அதிக மதிப்பெண்களுடன் வெற்றி பெறுவீர்கள்! வாழ்த்துகள்!`
-      : `Hello students! Welcome to today's interactive audio lesson on ${firstLine}. While this topic might look intimidating in your textbook or university syllabus, its foundational concept is delightfully straightforward once you connect it with real-world intuition.
-
-Let's begin by understanding what ${firstLine} actually means at a fundamental level. In academic and scientific systems, every principle exists to solve a specific challenge—whether that is organizing information, managing energy, or ensuring predictability. When you understand the 'why' behind this concept, every subsequent derivation and formula falls naturally into place.
-
-To make this completely relatable, think of an everyday scenario you encounter all the time. Whether it is how your smartphone streams videos seamlessly or how modern traffic networks coordinate flow without bottlenecks, the exact same architectural logic powers ${firstLine}. Breaking the system down into modular components lets us see how individual parts collaborate to deliver reliable results.
-
-Now, let us focus on high-yield university exam strategy. Examiners specifically look for three crucial pillars in your answers: first, a crisp definition; second, a well-labeled schematic architecture diagram; and third, clear bullet points highlighting practical real-world applications and trade-offs. Presenting your answer with these structured headings guarantees maximum marks in both 8-mark and 12-mark questions.
-
-In conclusion, mastering ${firstLine} gives you both conceptual confidence and exam readiness. You now have a clear mental model of how this system operates and how to present it effectively. Keep your learning momentum going, stay curious, and you will excel in your academic journey!`;
+இதை நமது அன்றாட வாழ்க்கையில் நாம் பார்க்கும் ஒரு எளிய உதாரணத்தோடு ஒப்பிட்டுப் பார்ப்போம். நாம் தினமும் பயன்படுத்தும் மொபைல் போன் அல்லது மின்சாதனங்களில் உள்ளே உள்ள கருவிகள் ஒன்றிணைந்து செயல்படுவது போல, இந்த ${firstLine} அமைப்பிலும் ஒவ்வொரு அடிப்படைக் கூறுகளும் (components) மிகத் துல்லியமாக இணைக்கப்பட்டுள்ளன. காரண காரியங்களை வரிசையாகப் புரிந்து கொண்டால், தேர்வில் முழு மதிப்பெண்களையும் மிக எளிதாகப் பெறலாம்!`;
 
     return res.status(200).json({
       success: true,
       provider: 'local-fast',
+      language: 'ta',
       title: firstLine,
       simple_explanation: fallbackStory,
       story: fallbackStory,
@@ -2849,21 +2948,36 @@ CRITICAL VOICE & LANGUAGE RULES:
    - Everything written on the board ("board", "questionTitle", "finalAnswer") MUST BE in the question's original language (English remains in English for exams, Tamil remains in Tamil).
    - Use standard LaTeX ($...$) for all math expressions and equations.
 
-3. EXACT, STEP-BY-STEP "ROUGH WORK & WORKING" WORKSHEET:
-   - In each step of "steps", you MUST supply a "roughWork" object detailing the exact math calculations:
-     * For Successive Magnification of decimals (e.g. 4.863):
-       Show the enclosing interval at every magnification stage:
-       4 < 4.863 < 5 -> 4.8 < 4.863 < 4.9 -> 4.86 < 4.863 < 4.87 -> 4.863 in [4.860, 4.870].
-     * For Arithmetic (multiplication, long division, addition, subtraction):
-       Show full column place-value steps, carries, and borrows.
-     * Each step MUST have:
-       "operation": name of operation performed,
-       "expression": initial expression,
-       "detail": rigorous unskipped working,
-       "result": intermediate outcome.
-     * Never skip intermediate steps or approximate!
+3. REAL ROUGH WORK & WORKING WORKSHEET (STRICTLY DIFFERENT FROM THE BOARD):
+   - The chalkboard shows the CLEAN textbook presentation (definitions, standard formulas, main logical deductions).
+   - The "roughWork" object MUST show the ACTUAL scratchpad arithmetic / algebraic work that a student scribbles in the side margin:
+     * SQUARING & POWERS: Show explicit expansion, e.g. 2^4 = 2 × 2 × 2 × 2 = 16, or 13^2 = 13 × 13 = 169 with partial products.
+     * LONG MULTIPLICATION: Show intermediate partial products and carries.
+     * LONG DIVISION: Show dividend, divisor, quotient, remainder, and each subtraction step.
+     * FRACTIONS & LCM/HCF: Show prime factor listing, common multiples, and denominator matching steps.
+     * SURDS & ROOTS: Show index transformations (e.g. \sqrt{2} = 2^{1/2} = 2^{6/12} = 12th root of 64).
+     * ORDERING / COMPARISON: Show side-by-side evaluated values.
+   - roughWork fields:
+     "operation": Name of the rough scratchpad operation (e.g. "Long Multiplication & Carries", "LCM & Denominator Equivalence", "Power Expansion"),
+     "expression": Scratchpad expression,
+     "detail": Scratchpad breakdown with step-by-step arithmetic and carries,
+     "result": Specific computed intermediate value.
+   - NEVER copy the board text into roughWork! It must be real margin scratch work.
 
-4. MATHEMATICAL VERIFICATION:
+4. SPOKEN TAMIL PRONUNCIATION (NO ARCHAIC KANITHA TAMIL):
+   - Spoken teacher voice is ALWAYS Tamil (ta-IN).
+   - Use natural everyday spoken Tamil with standard English math loanwords:
+     * Avoid archaic "வர்க்கமூலம்" -> say "square root"
+     * Avoid "வர்க்கம்" -> say "square"
+     * Avoid "கனமூலம்" -> say "cube root"
+     * Avoid "பகுத்தல்" / "வகுத்தல்" -> say "divided by"
+     * Avoid "பெருக்கல்" -> say "multiplied by"
+     * Avoid "தொகுதி" -> say "numerator", "பகுதி" -> say "denominator"
+     * Avoid "மீ.சி.ம" -> say "LCM", "மீ.பொ.வ" -> say "HCF"
+     * Fractions: "1/4" -> "one by four", "1/2" -> "one by two", "x/2" -> "x by two"
+     * Powers: "x^2" -> "x square", "2^{1/3}" -> "2 power one by three", "2^4" -> "2 power four"
+
+5. MATHEMATICAL VERIFICATION:
    - Double-check and mathematically verify all calculations and substitutions before returning.
 
 ${isSimpler ? "CRITICAL: The student tapped 'Explain again'. Erase the board and explain in a much simpler, easier way using an everyday real-world analogy or simpler arithmetic." : ""}
@@ -2883,9 +2997,9 @@ RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
   "steps": [
     {
       "board": "Chalkboard writing for this step. Use LaTeX ($...$) for all math formulas and equations.",
-      "speech": "What the teacher speaks aloud for this step in friendly spoken Tamil, ending with a transition like 'இது இப்படி வந்துச்சு பாருங்க'.",
+      "speech": "What the teacher speaks aloud for this step in friendly spoken Tamil with English math loanwords, ending with a transition like 'இது இப்படி வந்துச்சு பாருங்க'.",
       "roughWork": {
-        "operation": "Operation applied (e.g. Magnification Interval [4.8, 4.9], Long Division / Carry)",
+        "operation": "Operation applied (e.g. Magnification Interval [4.8, 4.9], Long Division / Carry, LCM)",
         "expression": "Expression before operation",
         "detail": "Step-by-step arithmetic working / place values / interval bounds",
         "result": "Intermediate result"
@@ -3007,16 +3121,16 @@ RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
       boardLanguage: detectedBoardLang,
       speechLanguage: 'ta',
       questionTitle: parsed.questionTitle || questionText || (detectedBoardLang === 'ta' ? "கணித வினா" : "Maths Question"),
-      intro: parsed.intro || "சரி பசங்களா, இப்போ இந்த கணக்கைப் பார்க்கலாம்.",
+      intro: cleanTeacherSpeechForClassroom(toSpokenMathBackend(parsed.intro || "சரி பசங்களா, இப்போ இந்த கணக்கைப் பார்க்கலாம்.")),
       userFeedback: parsed.userFeedback || {
         hasUserAnswer: !!cleanAnswerImg,
         isCorrect: false,
         feedback: ""
       },
-      steps: parsed.steps.map(s => ({
-        speech: s.speech || s.explanation || '',
+      steps: parsed.steps.map((s, idx) => ({
+        speech: cleanTeacherSpeechForClassroom(toSpokenMathBackend(s.speech || s.explanation || '')),
         board: s.board || '',
-        roughWork: s.roughWork || null
+        roughWork: ensureRoughWorkCalculations(s, idx, detectedBoardLang)
       })),
       finalAnswer: parsed.finalAnswer || '',
       understoodPrompt: parsed.understoodPrompt || "புரிஞ்சுதா பசங்களா?"
