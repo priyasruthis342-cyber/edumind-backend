@@ -9,6 +9,30 @@ const crypto = require('crypto');
 const { GoogleGenAI } = require('@google/genai');
 const { cleanMathFormatting } = require('./mathFormatter');
 
+
+function cleanTeacherSpeechForClassroom(text) {
+  if (!text || typeof text !== 'string') return text;
+  return text
+    .replace(/சமன்பாட்டின்/g, 'equation-ல')
+    .replace(/சமன்பாட்டில்/g, 'equation-ல')
+    .replace(/சமன்பாட்டுக்கு/g, 'equation-க்கு')
+    .replace(/சமன்பாடு/g, 'equation')
+    .replace(/சமன்பாடுகள்/g, 'equations')
+    .replace(/வகுப்பாடு/g, 'divide')
+    .replace(/வகுக்கிறோம்/g, 'divide பண்றோம்')
+    .replace(/வகுத்தல்/g, 'divide')
+    .replace(/கழிக்கிறோம்/g, 'subtract பண்றோம்')
+    .replace(/கழித்தல்/g, 'subtract')
+    .replace(/கூட்டுகிறோம்/g, 'add பண்றோம்')
+    .replace(/கூட்டல்/g, 'add')
+    .replace(/பெருக்குகிறோம்/g, 'multiply பண்றோம்')
+    .replace(/பெருக்கல்/g, 'multiply')
+    .replace(/சூத்திரம்/g, 'formula')
+    .replace(/சூத்திரத்தில்/g, 'formula-ல')
+    .replace(/படிநிலைகள்/g, 'steps')
+    .replace(/படிநிலை/g, 'step');
+}
+
 function cleanStudyText(text) {
   if (!text || typeof text !== 'string') return text;
   let out = text;
@@ -17,13 +41,20 @@ function cleanStudyText(text) {
            .replace(/>\s*\*\*வரையறை பெட்டி(\s*\(Definition Box\))?:?\*\*\s*/gi, '')
            .replace(/\[DEFINITION BOX:\s*([^\]]+)\]/gi, '$1')
            .replace(/\[DEFINITION BOX:?\]/gi, '')
-           .replace(/\[Definition Box:?\]/gi, '');
+           .replace(/\[Definition Box:?\]/gi, '')
+           .replace(/\[Definition:?\]/gi, '')
+           .replace(/\[Diagram Description:\s*([^\]]+)\]/gi, '$1')
+           .replace(/\[Diagram Description:?\s*\]/gi, '')
+           .replace(/\[Diagram:\s*([^\]]+)\]/gi, '$1');
+
+  // Strip duplicate leading section prefixes (e.g. "1. Definition & Core Concept:\n" or "1. Definition:")
+  out = out.replace(/^(\d+\.?[^\n:]+:\s*)+/g, '');
 
   // Fix jumped numbering (e.g. 3 or 4 followed by 6)
   out = out.replace(/(^|\n)4\.\s+([^\n]+)(\n+)6\.\s+/g, '$14. $2$35. ')
            .replace(/(^|\n)3\.\s+([^\n]+)(\n+)6\.\s+/g, '$13. $2$34. ');
 
-  return cleanMathFormatting(out);
+  return cleanMathFormatting(out.trim());
 }
 
 function sanitizeObjectMath(obj) {
@@ -303,31 +334,39 @@ CRITICAL DIRECTIVE 2: DYNAMIC SUBJECT RELEVANCE & ZERO UNWANTED CODING:
 
 STRICT ANNA UNIVERSITY EXAM PATTERN & ANSWER PRESENTATION GUIDELINES:
 1. 2-MARK QUESTIONS (Part A standard - 5 Questions):
-   - Strict definition + 2-3 essential key points or formula with unit/example. Concise, direct, and accurate. No fluff.
+   - Exact length: 50 to 60 words.
+   - Strict formal definition + 1 essential key point or formula with unit/example. Concise, direct, and accurate.
    - Mark weightage: 2 stars (⭐⭐) with priority tag.
 
 2. 3-MARK QUESTIONS (Part A / B conceptual bridge - 4 Questions):
-   - Core definition + 3-4 distinct key points, characteristics, applications or short diagram note (slightly more detailed than 2-marks).
+   - Exact length: 120 to 150 words.
+   - Core definition + 3 distinct headed points + 1 concrete mini-example or formula application.
    - Mark weightage: 2 stars (⭐⭐) with priority tag.
 
 3. 8-MARK STRUCTURED ESSAY QUESTIONS (Part B University Standard - 4 Questions):
-   - The AI must generate 8-mark answers strictly formatted for university exams (approx. 1 page length):
-     * definition: Highlighted [DEFINITION BOX: ...] statement and core academic explanation.
-     * architecture_structure: Detailed Architecture / Structure, node/component breakdown, memory layout, and reference pointers.
-     * operations: Core Operations / Working mechanisms with step-by-step algorithms or principles.
+   - Exact length: 600 to 700 words (equivalent to 2 full handwritten notebook pages).
+   - Must cover: Introduction & formal definition, at least 5 headed points / structural breakdown, one table or ASCII/Mermaid diagram, example or formula with units, advantages & limitations, and conclusion.
+   - CRITICAL: Do NOT write placeholder tags like "" or "**Diagram:** ".
+   - Schema fields:
+     * definition: Formal academic definition, conceptual origin, and scope (~100 words).
+     * architecture_structure: In-depth structural components, taxonomy, and diagram description (~180 words).
+     * operations: Step-by-step mechanisms, working principles, formulas, and process flow (~200 words).
      * program_code: ${isCodingSubject ? 'Clean, properly indented compilable C++/Java code implementation with descriptive comments.' : 'Empty string "" (do not generate code for theory subjects).'}
      * program_output: ${isCodingSubject ? 'Exact terminal execution output.' : 'Empty string "" (do not generate output for theory subjects).'}
-     * advantages_disadvantages: Clear comparison of advantages & disadvantages and university exam usage summary.
+     * advantages_disadvantages: Real-world advantages, operational boundaries/limitations, and exam summary (~150 words).
    - Mark weightage: 3 stars (⭐⭐⭐) with priority tag.
 
 4. 12-MARK COMPREHENSIVE UNIVERSITY ESSAY QUESTIONS (Part C full 12/12 scoring model - 2 Questions):
-   - Comprehensive university essay standard (~1.5 pages equivalent of detail each) strictly following the 7-Part University Exam Sheet Standard:
-     • Section 1: Introduction & Core Definition (Detailed academic background and [DEFINITION BOX: ...])
-     • Section 2: Architectural Scope & Types/Categories (Detailed breakdown of ALL types with title, definition, and mechanism for each type + [Diagram Description: ...])
-     • Section 3: Concrete Example & Real-world Relevance (Industrial applications: Netflix, Linux Kernel, Database engines, etc.)
+   - Exact length: 900 to 1100 words (equivalent to 2 to 3 full handwritten notebook pages).
+   - Must cover: Comprehensive introduction, exhaustive sub-headings with explanations, 1-2 labelled diagram outlines, comparison table, solved example or numerical sum, formulas, applications, advantages & limitations, and exam presentation strategy.
+   - CRITICAL: Never write placeholder tags like "" or "**Diagram:** ".
+   - Schema fields:
+     • introduction: Comprehensive historical/academic background and formal definition (~150 words).
+     • architecture_types: Exhaustive breakdown of ALL types and categories with titles and mechanisms (~250 words).
+     • concrete_example: Real-world industrial context, practical case studies, and engineering examples (~180 words).
      ${codingOrTheorySection}
-     • Section 6: Numerical / Worked-out Example Problem or In-depth Analytical Derivation
-     • Section 7: Advantages, Disadvantages & Time/Space Complexity / Theoretical Summary
+     • numerical_problem: Numerical problem statement, formula, step-by-step calculation, and final result (~200 words).
+     • tradeoffs_complexity: Comparison table, trade-offs, advantages, limitations, and score-maximizing summary (~150 words).
    - Mark weightage: 3 stars (⭐⭐⭐) with priority tag.
 
 TOTAL QUESTIONS REQUIRED: Exactly 15 high-yield exam questions (5 x 2-mark, 4 x 3-mark, 4 x 8-mark, 2 x 12-mark).
@@ -358,12 +397,12 @@ Schema:
       "importance_stars": 3,
       "priority_tag": "${prioritySample8}",
       "answer": {
-        "definition": "1. Definition: Formal highlighted [DEFINITION BOX: ...] statement and concept background.",
-        "architecture_structure": "2. Architecture & Structure: Detailed component breakdown, memory layout, and reference diagram description.",
-        "operations": "3. Operations & Mechanisms: Step-by-step working principles or operational workflow.",
-        "program_code": ${isCodingSubject ? '"// 4. Clean Code Implementation"' : '""'},
-        "program_output": ${isCodingSubject ? '"5. Exact Terminal Output"' : '""'},
-        "advantages_disadvantages": "6. Advantages & Disadvantages: Clear bullet points and exam summary."
+        "definition": "Formal concept definition and theoretical background.",
+        "architecture_structure": "Detailed component breakdown and structural relationships.",
+        "operations": "Step-by-step working mechanisms and operational workflow.",
+        "program_code": ${isCodingSubject ? '"// Clean Code Implementation"' : '""'},
+        "program_output": ${isCodingSubject ? '"Exact Terminal Output"' : '""'},
+        "advantages_disadvantages": "Clear bullet points of advantages, limitations, and exam summary."
       }
     },
     {
@@ -372,12 +411,12 @@ Schema:
       "importance_stars": 3,
       "priority_tag": "⭐⭐⭐ High-Scoring Structured Essay",
       "answer": {
-        "definition": "1. Definition: Formal [DEFINITION BOX: ...]",
-        "architecture_structure": "2. Architecture & Structure: Detailed structure and layout.",
-        "operations": "3. Operations & Mechanisms: Algorithmic or theoretical steps.",
-        "program_code": ${isCodingSubject ? '"// 4. Clean Code Implementation"' : '""'},
-        "program_output": ${isCodingSubject ? '"5. Exact Terminal Output"' : '""'},
-        "advantages_disadvantages": "6. Advantages & Disadvantages"
+        "definition": "Formal concept definition.",
+        "architecture_structure": "Detailed structure and layout.",
+        "operations": "Algorithmic or theoretical steps.",
+        "program_code": ${isCodingSubject ? '"// Clean Code Implementation"' : '""'},
+        "program_output": ${isCodingSubject ? '"Exact Terminal Output"' : '""'},
+        "advantages_disadvantages": "Advantages & Disadvantages"
       }
     },
     {
@@ -386,12 +425,12 @@ Schema:
       "importance_stars": 3,
       "priority_tag": "⭐⭐⭐ Repeated Analytical Problem",
       "answer": {
-        "definition": "1. Definition: Formal [DEFINITION BOX: ...]",
-        "architecture_structure": "2. Architecture & Structure: Detailed structure and layout.",
-        "operations": "3. Operations: Algorithmic steps and complexity.",
-        "program_code": "// 4. Clean Code Implementation with proper indentation",
-        "program_output": "5. Exact Terminal Output",
-        "advantages_disadvantages": "6. Advantages & Disadvantages"
+        "definition": "Formal definition.",
+        "architecture_structure": "Detailed structure and layout.",
+        "operations": "Algorithmic steps and complexity.",
+        "program_code": "// Clean Code Implementation with proper indentation",
+        "program_output": "Exact Terminal Output",
+        "advantages_disadvantages": "Advantages & Disadvantages"
       }
     },
     {
@@ -400,12 +439,12 @@ Schema:
       "importance_stars": 3,
       "priority_tag": "⭐⭐⭐ Architectural Mechanism",
       "answer": {
-        "definition": "1. Definition: Formal [DEFINITION BOX: ...]",
-        "architecture_structure": "2. Architecture & Structure: Detailed structure and layout.",
-        "operations": "3. Operations: Algorithmic steps and complexity.",
-        "program_code": "// 4. Clean Code Implementation with proper indentation",
-        "program_output": "5. Exact Terminal Output",
-        "advantages_disadvantages": "6. Advantages & Disadvantages"
+        "definition": "Formal definition.",
+        "architecture_structure": "Detailed structure and layout.",
+        "operations": "Algorithmic steps and complexity.",
+        "program_code": "// Clean Code Implementation with proper indentation",
+        "program_output": "Exact Terminal Output",
+        "advantages_disadvantages": "Advantages & Disadvantages"
       }
     }
   ],
@@ -416,13 +455,13 @@ Schema:
       "importance_stars": 3,
       "priority_tag": "⭐⭐⭐ High Frequency University Master Essay (12/12)",
       "answer": {
-        "introduction": "1. Introduction & Core Definition: Detailed background and [DEFINITION BOX: ...] statement.",
-        "architecture_types": "2. Architectural Scope & Types/Categories: Detailed breakdown with bold titles, definitions for each type, and [Diagram Description: System Architecture Flow].",
-        "concrete_example": "3. Concrete Example & Real-world Relevance: Real-world industrial context and use-cases.",
-        "program_code": "// 4. Full Clean Programming Code (Java/C++)\npublic class Solution {\n    // Code...\n}",
-        "program_output": "5. Exact Program Output:\n[Execution Terminal Output]",
-        "numerical_problem": "6. Numerical/Example Problem & Worked-out Solution: Problem statement, formula, calculation steps, and final result.",
-        "tradeoffs_complexity": "7. Advantages, Disadvantages & Time/Space Complexity: Advantages, disadvantages, Time: O(...) and Space: O(...)"
+        "introduction": "Detailed academic background and core definition.",
+        "architecture_types": "Comprehensive breakdown with bold titles, definitions for each type, and structural diagram flow.",
+        "concrete_example": "Real-world industrial context and use-cases.",
+        "program_code": "// Full Clean Programming Code (Java/C++)\npublic class Solution {\n    // Code...\n}",
+        "program_output": "Exact Program Output:\n[Execution Terminal Output]",
+        "numerical_problem": "Problem statement, formula, calculation steps, and final result.",
+        "tradeoffs_complexity": "Advantages, disadvantages, Time: O(...) and Space: O(...)"
       }
     },
     {
@@ -431,13 +470,13 @@ Schema:
       "importance_stars": 3,
       "priority_tag": "⭐⭐⭐ High Frequency University Master Essay (12/12)",
       "answer": {
-        "introduction": "1. Introduction & Core Definition: Detailed background and [DEFINITION BOX: ...] statement.",
-        "architecture_types": "2. Architectural Scope & Types/Categories: Detailed breakdown with bold titles, definitions for each type, and [Diagram Description: System Architecture Flow].",
-        "concrete_example": "3. Concrete Example & Real-world Relevance: Real-world industrial context and use-cases.",
-        "program_code": "// 4. Full Clean Programming Code (Java/C++)\npublic class Solution2 {\n    // Code...\n}",
-        "program_output": "5. Exact Program Output:\n[Execution Terminal Output]",
-        "numerical_problem": "6. Numerical/Example Problem & Worked-out Solution: Problem statement, formula, calculation steps, and final result.",
-        "tradeoffs_complexity": "7. Advantages, Disadvantages & Time/Space Complexity: Advantages, disadvantages, Time: O(...) and Space: O(...)"
+        "introduction": "Detailed academic background and core definition.",
+        "architecture_types": "Comprehensive breakdown with bold titles, definitions for each type, and structural diagram flow.",
+        "concrete_example": "Real-world industrial context and use-cases.",
+        "program_code": "// Full Clean Programming Code (Java/C++)\npublic class Solution2 {\n    // Code...\n}",
+        "program_output": "Exact Program Output:\n[Execution Terminal Output]",
+        "numerical_problem": "Problem statement, formula, calculation steps, and final result.",
+        "tradeoffs_complexity": "Advantages, disadvantages, Time: O(...) and Space: O(...)"
       }
     }
   ]
@@ -454,7 +493,18 @@ Schema:
     } catch (parseErr) {
       console.warn('Failed to parse Gemini JSON output. Falling back to local syllabus generator:', parseErr.message);
       const localData = generateLocalExamQA(prompt, language);
-      return res.status(200).json(sanitizeObjectMath({
+      if (parsed && parsed.board_content) {
+      if (Array.isArray(parsed.board_content.steps)) {
+        parsed.board_content.steps.forEach(s => {
+          if (s.how_it_came) s.how_it_came = cleanTeacherSpeechForClassroom(s.how_it_came);
+          if (s.title) s.title = cleanTeacherSpeechForClassroom(s.title);
+        });
+      }
+      if (parsed.teacher_dialogue) parsed.teacher_dialogue = cleanTeacherSpeechForClassroom(parsed.teacher_dialogue);
+      if (parsed.ready_prompt) parsed.ready_prompt = cleanTeacherSpeechForClassroom(parsed.ready_prompt);
+      if (parsed.spoken_audio_script) parsed.spoken_audio_script = cleanTeacherSpeechForClassroom(parsed.spoken_audio_script);
+    }
+    return res.status(200).json(sanitizeObjectMath({
         success: true,
         provider: 'local-resilient',
         ...localData
@@ -812,8 +862,8 @@ function generateLocalExamQA(prompt, language = 'en') {
         priority_tag: isTamil ? '⭐⭐⭐ பல்கலைக்கழக தேர்வு பகுப்பாய்வு வினா' : '⭐⭐⭐ Repeated Analytical Problem',
         answer: {
           definition: isTamil
-            ? `> **வரையறை பெட்டி:**\n> **${topic3}** என்பது படிநிலை செயல்பாடுகளின் வழியாக உகந்த முடிவை வழங்கும் ஒரு முக்கியமான தத்துவார்த்த வழிமுறையாகும்.`
-            : `> **DEFINITION BOX:**\n> **${topic3}** provides an optimal analytical methodology engineered to evaluate, organize, and derive outcomes under formal constraints.`,
+            ? `**${topic3}** என்பது படிநிலை செயல்பாடுகளின் வழியாக உகந்த முடிவை வழங்கும் ஒரு முக்கியமான தத்துவார்த்த வழிமுறையாகும்.`
+            : `**${topic3}** provides an optimal analytical methodology engineered to evaluate, organize, and derive outcomes under formal constraints.`,
           architecture_structure: isTamil
             ? `- **கட்டமைப்பு விதிகள்:** எல்லை குறியீடுகள் மற்றும் கட்டுப்பாட்டு காரணிகள்.\n- **செயல்முறை நிலை:** துணைப் பிரிவுகளாகப் பிரிக்கப்பட்டு தர்க்கரீதியாக செயல்படுத்தப்படுகிறது.`
             : `- **Structural Framework:** Boundary parameters, governing coefficients, and sequential states.\n- **Analytical Invariants:** Formal axioms preserved across every operational transformation.`,
@@ -838,8 +888,8 @@ function generateLocalExamQA(prompt, language = 'en') {
         priority_tag: isTamil ? '⭐⭐⭐ கட்டமைப்பு பயன்பாட்டு வினா' : '⭐⭐⭐ Architectural Mechanism',
         answer: {
           definition: isTamil
-            ? `> **வரையறை பெட்டி:**\n> **${topic4}** என்பது நவீன அமைப்புகளில் நம்பகத்தன்மை மற்றும் செயல்திறனை உறுதி செய்யும் ஒரு முதன்மை நடைமுறை தொழில்நுட்பமாகும்.`
-            : `> **DEFINITION BOX:**\n> **${topic4}** represents enterprise-grade practical engineering, reconciling scalability, fault tolerance, and verifiable efficiency.`,
+            ? `**${topic4}** என்பது நவீன அமைப்புகளில் நம்பகத்தன்மை மற்றும் செயல்திறனை உறுதி செய்யும் ஒரு முதன்மை நடைமுறை தொழில்நுட்பமாகும்.`
+            : `**${topic4}** represents enterprise-grade practical engineering, reconciling scalability, fault tolerance, and verifiable efficiency.`,
           architecture_structure: isTamil
             ? `- **நடைமுறை கட்டமைப்பு:** பல அடுக்கு செயலாக்க முறை மற்றும் நம்பகமான கட்டுப்பாட்டு அமைப்பு.`
             : `- **Production Architecture Layers:** Multi-tiered operational workflow and robust fail-safe mechanisms.`,
@@ -866,7 +916,7 @@ function generateLocalExamQA(prompt, language = 'en') {
         priority_tag: isTamil ? '⭐⭐ முக்கிய பாடத்திட்ட வினா' : '⭐⭐ Core Syllabus Topic',
         answer: isTamil
           ? `[வரையறை பெட்டி: ${topic1}]\n- கட்டமைப்பு மற்றும் செயல்பாட்டுக் கோட்பாடுகள்.\n- முக்கிய பிரிவுகள் மற்றும் செயல்முறை வரிசை.\n- நன்மைகள் மற்றும் நடைமுறை முக்கியத்துவம்.`
-          : `[DEFINITION BOX: ${topic1}]\n- Foundational architecture and governing operational principles.\n- Component interactions, workflow mechanics, and parameter bounds.\n- Practical real-world significance and exam presentation summary.`
+          : `\n- Foundational architecture and governing operational principles.\n- Component interactions, workflow mechanics, and parameter bounds.\n- Practical real-world significance and exam presentation summary.`
       }
     ],
     questions_12mark: [
@@ -879,12 +929,12 @@ function generateLocalExamQA(prompt, language = 'en') {
         priority_tag: isTamil ? '⭐⭐⭐ பல்கலைக்கழக 12-மதிப்பெண் முதன்மைக் கட்டுரை (12/12)' : '⭐⭐⭐ High Frequency University Master Essay (12/12)',
         answer: {
           introduction: isTamil
-            ? `> **வரையறை பெட்டி (Definition Box):**\n> **${title}** என்பது முறையான கோட்பாட்டு வடிவமைப்பு, செயல்பாட்டு மேலாண்மை மற்றும் கட்டமைப்பு ரீதியான பகுப்பாய்வை வழங்கும் முதன்மை பாடத்திட்டமாகும்.\n\n${title} பல்கலைக்கழக தேர்வுகளில் கேட்கப்படும் ஒரு தலையாய வினாவாகும். இது அமைப்புகளின் நிலைத்தன்மை, கொள்கை ஒருமைப்பாடு மற்றும் துல்லியத்தை உறுதி செய்கிறது.`
-            : `> **DEFINITION BOX:**\n> **${title}** is an essential academic paradigm and structural framework designed to manage resources, organize principles, and guarantee verifiable execution correctness.\n\n${title} forms the bedrock of modern scientific and engineering systems, ensuring deterministic operations and optimal performance under real-world constraints.`,
+            ? `**${title}** என்பது முறையான கோட்பாட்டு வடிவமைப்பு, செயல்பாட்டு மேலாண்மை மற்றும் கட்டமைப்பு ரீதியான பகுப்பாய்வை வழங்கும் முதன்மை பாடத்திட்டமாகும்.\n\n${title} பல்கலைக்கழக தேர்வுகளில் கேட்கப்படும் ஒரு தலையாய வினாவாகும். இது அமைப்புகளின் நிலைத்தன்மை, கொள்கை ஒருமைப்பாடு மற்றும் துல்லியத்தை உறுதி செய்கிறது.`
+            : `**${title}** is an essential academic paradigm and structural framework designed to manage resources, organize principles, and guarantee verifiable execution correctness.\n\n${title} forms the bedrock of modern scientific and engineering systems, ensuring deterministic operations and optimal performance under real-world constraints.`,
 
           architecture_types: isTamil
-            ? `**முக்கிய வகைகள் மற்றும் கட்டமைப்பு பிரிவுகள் (Types & Scope):**\n- **1. நிலை 1: தொடக்க நிலை (Static / Primary Class):** அடிப்படை கொள்கைகளை வரையறுத்து நேரடி அணுகலை வழங்குகிறது.\n- **2. நிலை 2: மாறும் மற்றும் இடைநிலை (Dynamic / Intermediate Class):** நெகிழ்வான செயல்பாட்டுத் தன்மையுடன் சூழலுக்கு ஏற்ப தகவமைத்துக் கொள்ளும் முறை.\n- **3. நிலை 3: முழுமையான ஒருங்கிணைப்பு (Advanced Integrated System):** அனைத்து கூறுகளையும் ஒன்றிணைத்து முழுமையான பயன்பாட்டை உறுதி செய்யும் நிலை.\n\n[Diagram Description: Structural Architecture Flowchart — Input Stage -> Processing Engine -> State Evaluation -> Verified Output]`
-            : `**Architectural Scope & Structural Categories (with Definitions):**\n- **1. Static / Foundational Level:** Core principles allocated in structured parameters with deterministic indexed access.\n- **2. Dynamic / Transitional Level:** Flexible mechanisms adapting dynamically to operational demands.\n- **3. Integrated / Enterprise System:** Comprehensive multi-layered configuration unifying all subsystem dependencies.\n\n[Diagram Description: Structural Architecture Diagram — Input Register -> Core Evaluation -> Analytical Mapping -> Verified Output]`,
+            ? `**முக்கிய வகைகள் மற்றும் கட்டமைப்பு பிரிவுகள் (Types & Scope):**\n- **1. நிலை 1: தொடக்க நிலை (Static / Primary Class):** அடிப்படை கொள்கைகளை வரையறுத்து நேரடி அணுகலை வழங்குகிறது.\n- **2. நிலை 2: மாறும் மற்றும் இடைநிலை (Dynamic / Intermediate Class):** நெகிழ்வான செயல்பாட்டுத் தன்மையுடன் சூழலுக்கு ஏற்ப தகவமைத்துக் கொள்ளும் முறை.\n- **3. நிலை 3: முழுமையான ஒருங்கிணைப்பு (Advanced Integrated System):** அனைத்து கூறுகளையும் ஒன்றிணைத்து முழுமையான பயன்பாட்டை உறுதி செய்யும் நிலை.\n\n**Diagram:** `
+            : `**Architectural Scope & Structural Categories (with Definitions):**\n- **1. Static / Foundational Level:** Core principles allocated in structured parameters with deterministic indexed access.\n- **2. Dynamic / Transitional Level:** Flexible mechanisms adapting dynamically to operational demands.\n- **3. Integrated / Enterprise System:** Comprehensive multi-layered configuration unifying all subsystem dependencies.\n\n**Diagram:** `,
 
           concrete_example: isTamil
             ? `**நிஜ உலக பயன்பாடுகள் (Real-world Relevance):**\n1. **தொழில்துறை உற்பத்தி & தானியக்க அமைப்புகள்:** செயல்திறனை அதிகரிக்கவும் பிழைகளைக் குறைக்கவும் பயன்படுகிறது.\n2. **நவீன தொழில்நுட்பம் & தகவல் மேலாண்மை:** தகவல்களை முறையாக வகைப்படுத்தவும் மீட்டெடுக்கவும் பயன்படுகிறது.\n3. **ஆராய்ச்சி & கல்வி பயன்பாடுகள்:** புதிய கோட்பாடுகளை உருவாக்கவும் மாதிரிகளை உருவாக்கவும் பயன்படுகிறது.`
@@ -904,7 +954,7 @@ function generateLocalExamQA(prompt, language = 'en') {
 
           tradeoffs_complexity: isTamil
             ? `**நன்மைகள், வரம்புகள் மற்றும் தேர்வு சுருக்கம் (Trade-offs & Summary):**\n- **நன்மைகள்:** துல்லியமான முடிவுகள், முறையான கட்டமைப்பு, அதிக நம்பகத்தன்மை.\n- **வரம்புகள்:** ஆரம்ப நிலை திட்டமிடல் மற்றும் அடிப்படை நிபந்தனைகள் தேவை.\n- **தேர்வு சுருக்கம்:** பல்கலைக்கழக தேர்வில் 12/12 பெற: 1. வரையறை பெட்டி, 2. கட்டமைப்பு வரைபடம், 3. நிஜ உலக உதாரணம், 4. கணக்கீட்டு தீர்வு, 5. நன்மைகள் மற்றும் வரம்புகள் ஆகியவற்றை தெளிவாக எழுதுங்கள்.`
-            : `**Advantages, Disadvantages & Performance Evaluation:**\n- **Advantages:** Rigorous theoretical consistency, verified operational predictability, robust reproducibility.\n- **Disadvantages:** Sensitivity to initial operational boundaries and environmental constraints.\n- **University Exam Presentation Strategy:** To score 12/12 marks, structure your answer following the 7-part exam layout: Highlighted Definition Box, Schematic Diagram, Categorized Breakdown, Practical Case Study, Worked Example, and Evaluation Summary.`
+            : `**Advantages, Disadvantages & Performance Evaluation:**\n- **Advantages:** Rigorous theoretical consistency, verified operational predictability, robust reproducibility.\n- **Disadvantages:** Sensitivity to initial operational boundaries and environmental constraints.\n- **University Exam Presentation Strategy:** To score 12/12 marks, structure your answer following the 7-part exam layout: Formal Definition, Schematic Diagram, Categorized Breakdown, Practical Case Study, Worked Example, and Evaluation Summary.`
         }
       },
       {
@@ -916,12 +966,12 @@ function generateLocalExamQA(prompt, language = 'en') {
         priority_tag: isTamil ? '⭐⭐⭐ பல்கலைக்கழக 12-மதிப்பெண் முதன்மைக் கட்டுரை (12/12)' : '⭐⭐⭐ High Frequency University Master Essay (12/12)',
         answer: {
           introduction: isTamil
-            ? `> **வரையறை பெட்டி:**\n> **${topic2} மற்றும் ${topic3}** இரண்டும் நவீன கல்வி மற்றும் தொழில்துறை கட்டமைப்புகளின் முதன்மைத் தூண்களாக விளங்குகின்றன.\n\nபல்கலைக்கழக தேர்வுகளில் இந்த ஒப்பீட்டு வினா அடிக்கடி கேட்கப்படும் ஒரு முக்கியமான பகுதியாகும்.`
-            : `> **DEFINITION BOX:**\n> Comparative evaluation of **${topic2}** versus **${topic3}** establishes the formal framework for evaluating qualitative vs quantitative trade-offs in modern engineering and science.`,
+            ? `**${topic2} மற்றும் ${topic3}** இரண்டும் நவீன கல்வி மற்றும் தொழில்துறை கட்டமைப்புகளின் முதன்மைத் தூண்களாக விளங்குகின்றன.\n\nபல்கலைக்கழக தேர்வுகளில் இந்த ஒப்பீட்டு வினா அடிக்கடி கேட்கப்படும் ஒரு முக்கியமான பகுதியாகும்.`
+            : `Comparative evaluation of **${topic2}** versus **${topic3}** establishes the formal framework for evaluating qualitative vs quantitative trade-offs in modern engineering and science.`,
 
           architecture_types: isTamil
-            ? `**கட்டமைப்பு பிரிவுகள் (Comparative Architecture):**\n- **முறை A (${topic2}):** நேரடி அணுகல், நிலையான கட்டமைப்பு, துரிதமான செயலாக்கம்.\n- **முறை B (${topic3}):** நெகிழ்வான வழிமுறை, தத்துவார்த்த ஆழம், விரிவான பகுப்பாய்வு.\n\n[Diagram Description: Comparative Architecture Diagram — Framework A (Direct Sequential) vs Framework B (Analytical Traversal)]`
-            : `**Structural Decomposition & Architectural Comparison:**\n- **System Paradigm A (${topic2}):** Deterministic operational pipeline with established baseline properties.\n- **System Paradigm B (${topic3}):** Dynamic analytical model with adaptive variable evaluation.\n\n[Diagram Description: Comparative Architecture Diagram — Flow A (Direct Sequential) vs Flow B (Dynamic Traversal)]`,
+            ? `**கட்டமைப்பு பிரிவுகள் (Comparative Architecture):**\n- **முறை A (${topic2}):** நேரடி அணுகல், நிலையான கட்டமைப்பு, துரிதமான செயலாக்கம்.\n- **முறை B (${topic3}):** நெகிழ்வான வழிமுறை, தத்துவார்த்த ஆழம், விரிவான பகுப்பாய்வு.\n\n**Diagram:** `
+            : `**Structural Decomposition & Architectural Comparison:**\n- **System Paradigm A (${topic2}):** Deterministic operational pipeline with established baseline properties.\n- **System Paradigm B (${topic3}):** Dynamic analytical model with adaptive variable evaluation.\n\n**Diagram:** `,
 
           concrete_example: isTamil
             ? `**தொழில்துறை உதாரணங்கள்:**\n1. **தொழில்நுட்ப மேலாண்மை:** வளங்களை சீராகப் பயன்படுத்த உதவுகிறது.\n2. **ஆராய்ச்சி மற்றும் மேம்பாடு:** இரண்டு முறைகளையும் ஒப்பிட்டு சிறந்த முடிவை எடுக்க உதவுகிறது.`
@@ -1208,14 +1258,14 @@ ${effectiveContext ? `SYLLABUS / CHAPTER CONTEXT (BACKGROUND REFERENCE ONLY - DO
   1. *"With neat structural diagrams and code examples, explain ${query.trim()} and its operational mechanisms."* (8 Marks)
   2. *"Define ${query.trim()}. Mention its key advantages and real-world industrial relevance."* (2 or 3 Marks)
 - **Key Scoring Strategy:** Examiners look for:
-  - Highlighted formal Definition Box
+  - Formal Academic Definition
   - Clear architectural/memory layout diagram
   - Clean compilable code with exact terminal output
   - Big-O Time & Space complexity notation`;
       } else if (wantsOperators) {
         reply = `### ⚙️ Types of Operators (Detailed University Breakdown)
 
-> **DEFINITION BOX:**
+> **Definition:**
 > An **Operator** is a special symbol or token in programming languages (C, C++, Java, Python) that instructs the compiler or interpreter to perform specific mathematical, relational, or logical manipulations on operands.
 
 ### 1. Core Categories & Types of Operators
@@ -1257,14 +1307,14 @@ Max Value: 20
 - **Operator Precedence:** Parentheses \`()\` take highest precedence, followed by Multiplicative (\`*\`, \`/\`, \`%\`), then Additive (\`+\`, \`-\`), then Relational, and finally Assignment.`;
       } else if (wants2Mark) {
         reply = `### 📘 2-Mark University Exam Answer: ${query.trim()}
-> **DEFINITION BOX:**
+> **Definition:**
 > **${query.trim()}** is a foundational academic concept designed to ensure computational efficiency, structural modularity, and predictable execution.
 
 - **Key Principle:** Provides deterministic operations with minimal runtime complexity.
 - **Time Complexity:** O(1) or O(n) based on data access patterns.`;
       } else if (wants3Mark) {
         reply = `### 📘 3-Mark University Concept Breakdown: ${query.trim()}
-> **DEFINITION BOX:**
+> **Definition:**
 > **${query.trim()}** represents a key operational mechanism bridging fundamental data representation and execution workflow.
 
 - **1. Core Functionality:** Manages input validation and execution dispatch.
@@ -1272,11 +1322,11 @@ Max Value: 20
 - **3. Real-World Application:** Deployed in system runtime kernels and compiler optimizations.`;
       } else if (wants12Mark) {
         const cleanTopic = query.replace(/12[-\s]?mark|essay|write|answer|question|for|about|explain/gi, '').trim() || 'University Exam Topic';
-        reply = `### 1. Detailed Introduction & Formal Academic Definition Box
+        reply = `### 1. Detailed Introduction & Formal Academic Definition
 
 In university examination pedagogy and modern computing systems, **${cleanTopic}** constitutes a cornerstone architectural component. It was engineered to overcome the inherent limitations of static memory allocation, deterministic hardware scaling, and algorithmic latency in large-scale computation.
 
-> **DEFINITION BOX:**
+> **Definition:**
 > **${cleanTopic}** is a formal computational abstraction and structural architecture designed to organize, manage, and process data entities predictably with deterministic algorithmic invariants, guaranteed asymptotic bounds, and minimal runtime indirection overhead.
 
 Historically, before the formalization of ${cleanTopic}, computing architectures suffered from fragmentation, rigid boundaries, and high computational entropy. By introducing well-defined boundary contracts and structured memory access protocols, ${cleanTopic} provides a resilient framework for contemporary systems engineering, distributed computation, and scalable software architecture.
@@ -1500,13 +1550,13 @@ In contemporary cloud and enterprise environments, **${cleanTopic}** is deployed
   2. **CPU Cache Misses:** Discontinuous heap allocation can incur latency penalties compared to contiguous vector memory layouts.
 
 #### University Examiner Scoring Checklist (To Secure Full 12/12 Marks):
-1. **Definition Box:** Clearly draw a boxed border around the formal definition with historical purpose.
+1. **Definition:** Clearly draw a boxed border around the formal definition with historical purpose.
 2. **Diagram Presentation:** Draw the 3-layer architecture diagram clearly with clean boxes, arrow heads, and node labels.
 3. **Complexity Table:** Always provide the tabulated Best, Average, and Worst Case Big-O bounds.
 4. **Code & Output:** Provide clean compilable code with error-handling comments and write down the exact expected terminal output.`;
       } else if (wants8Mark) {
         reply = `### 1. Definition & Core Concept
-> **DEFINITION BOX:**
+> **Definition:**
 > **${query.trim()}** is a core university syllabus concept engineered to ensure architectural modularity and efficient memory management.
 
 ### 2. Detailed Architecture / Structure
@@ -1660,15 +1710,12 @@ CRITICAL TONE & ACCESSIBILITY REQUIREMENTS:
 2. STRICT SUBJECT ALIGNMENT (NO FORCED CODING OR RIGID METAPHORS):
    - Explain the EXACT academic topic scanned (Physics, Chemistry, History, Biology, Management, Economics, Computer Science, etc.).
    - If the material is a general theory topic, explain its core ideas, real-world examples, and key concepts naturally. NEVER mention coding, programming, pointers, or software unless the topic is actually computer science!
-3. MANDATORY 5-PARAGRAPH SPOKEN AUDIO STORY STRUCTURE (400 TO 600 WORDS MINIMUM):
-   The output must be formatted as exactly 5 rich, sequential spoken paragraphs separated by double newlines (\n\n):
-   - Paragraph 1: Friendly Greeting & Warm Classroom Intro: Greet the students warmly like an encouraging teacher. State the topic clearly, explain why we are studying this, and define what it means in simple school/college terms.
-   - Paragraph 2: Core Concept & Deep Working Principle: Break down the main theory, working mechanism, governing rules, and what actually happens step-by-step.
-   - Paragraph 3: Real-World Relatable Story & Everyday Metaphor: Use an engaging, vivid everyday story or real-world practical example (e.g. smartphone apps, transport, playground, kitchen, sports, nature, or industry) that makes the concept unforgettable.
-   - Paragraph 4: Examination High-Yield Scoring Tips & Mistakes to Avoid: Explain exactly how examiners ask questions on this in 2, 8, and 12-mark university/board exams, what key points must be written, and what common pitfalls to avoid.
-   - Paragraph 5: Inspiring Summary & Warm Sign-off: Summarize the key takeaways warmly, congratulate the student on learning this topic, and leave them feeling confident and energized.
-
-   TOTAL LENGTH: Minimum 400 to 600 words across the 5 paragraphs. Never produce a single short paragraph!
+3. STRUCTURE (FRIENDLY 2-3 SHORT PARAGRAPHS, ~200-300 WORDS):
+   Format as exactly 2 to 3 friendly, engaging spoken paragraphs separated by double newlines (\n\n):
+   - Paragraph 1: Friendly greeting + core concept explained in simple school/college terms with accurate academic facts.
+   - Paragraph 2: Relatable real-world story or 1 daily-life practical example that makes the concept easy to visualize and remember.
+   - Paragraph 3: Quick key takeaways, exam scoring tips, and warm encouragement.
+   TOTAL LENGTH: Concise and natural, approx. 200 to 300 words. Casual spoken Tamil with common technical English terms.
 
 4. PRONUNCIATION & PHONETICS FOR NATURAL TTS:
    - For speech synthesis, write words phonetically natural for modern neural text-to-speech engines.
