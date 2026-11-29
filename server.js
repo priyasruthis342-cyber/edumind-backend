@@ -436,6 +436,26 @@ app.post('/api/tts', async (req, res) => {
 });
 
 // ─────────────────────────────────────────────
+// Client Error Telemetry Endpoint
+// ─────────────────────────────────────────────
+app.post('/api/error-log', (req, res) => {
+  try {
+    const { error, stack, componentStack, url, timestamp, userAgent } = req.body || {};
+    console.error('🚨 [CLIENT ERROR TELEMETRY]:', {
+      timestamp: timestamp || new Date().toISOString(),
+      url,
+      error,
+      stack,
+      componentStack: componentStack ? componentStack.slice(0, 500) : undefined,
+      userAgent
+    });
+  } catch (err) {
+    console.error('Error logging client telemetry:', err.message);
+  }
+  return res.status(200).json({ success: true });
+});
+
+// ─────────────────────────────────────────────
 // Razorpay Payment Routes (Test API Integration)
 // ─────────────────────────────────────────────
 const paymentRoutes = require('./paymentRoutes');
