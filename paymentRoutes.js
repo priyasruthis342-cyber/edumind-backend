@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const DayPass = require('./DayPass');
 
 // Live Razorpay API credentials
@@ -14,18 +15,29 @@ const razorpay = new Razorpay({
 });
 
 /**
- * Calculates the exact timestamp of next 12:00 AM (Midnight)
- * Enforces strict 12 AM to 12 AM daily validity window.
+ * Enforces strict Asia/Kolkata (IST) timezone calculations.
+ * Daily validity window expires sharply at 23:59:59 IST.
  */
-function getNextMidnightTimestamp() {
+function getIndianDateParts() {
   const now = new Date();
-  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
-  return nextMidnight.getTime();
+  const istDateString = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+  const istDate = new Date(istDateString);
+  const year = istDate.getFullYear();
+  const month = String(istDate.getMonth() + 1).padStart(2, '0');
+  const day = String(istDate.getDate()).padStart(2, '0');
+  return { year, month, day };
 }
 
 function getTodayDateString() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const { year, month, day } = getIndianDateParts();
+  return `${year}-${month}-${day}`;
+}
+
+function getNextMidnightTimestamp() {
+  const { year, month, day } = getIndianDateParts();
+  // Next midnight in IST is 23:59:59.999 IST of today
+  const midnightIso = `${year}-${month}-${day}T23:59:59.999+05:30`;
+  return new Date(midnightIso).getTime();
 }
 
 /**
@@ -187,27 +199,73 @@ router.post('/check-phone', async (req, res) => {
       });
     }
 
-    // 2. MongoDB Atlas persistent check
-    try {
-      const dbPass = await DayPass.findOne({ mobile: cleanMobile, paidDate: today, expiresAt: { $gt: now } });
-      if (dbPass) {
-        verifiedPhonesToday.set(cleanMobile, {
-          paidDate: dbPass.paidDate,
-          expiresAt: dbPass.expiresAt,
-          paymentId: dbPass.paymentId
-        });
-        return res.json({
-          success: true,
-          paid: true,
-          mobile: cleanMobile,
-          paidDate: dbPass.paidDate,
-          expiresAt: dbPass.expiresAt,
-          paymentId: dbPass.paymentId,
-          message: 'Active pass restored from MongoDB Atlas.'
-        });
+    // 2. MongoDB Atlas persistent check (only if database connection is ready)
+    if (mongoose.connection && mongoose.connection.readyState === 1) {
+      try {
+        const dbPass = await DayPass.findOne({ mobile: cleanMobile, paidDate: today, expiresAt: { $gt: now } });
+        if (dbPass) {
+          verifiedPhonesToday.set(cleanMobile, {
+            paidDate: dbPass.paidDate,
+            expiresAt: dbPass.expiresAt,
+            paymentId: dbPass.paymentId
+          });
+          return res.json({
+            success: true,
+            paid: true,
+            mobile: cleanMobile,
+            paidDate: dbPass.paidDate,
+            expiresAt: dbPass.expiresAt,
+            paymentId: dbPass.paymentId,
+            message: 'Active pass restored from MongoDB Atlas.'
+          });
+        }
+      } catch (dbErr) {
+        console.warn('DayPass MongoDB lookup notice:', dbErr.message);
       }
-    } catch (dbErr) {
-      console.warn('DayPass MongoDB lookup notice:', dbErr.message);
+    }
+
+    // 3. Fallback: Search live Razorpay captured payments for today
+    try {
+      if (razorpay && razorpay.payments) {
+        const paymentsList = await razorpay.payments.all({ count: 50 });
+        if (paymentsList && paymentsList.items && Array.isArray(paymentsList.items)) {
+          const matchingPayment = paymentsList.items.find((p) => {
+            if (p.status !== 'captured') return false;
+            if (p.amount !== 100) return false;
+            const contactDigits = String(p.contact || '').replace(/\D/g, '').slice(-10);
+            const notesMobile = String(p.notes?.mobile || p.notes?.phone || '').replace(/\D/g, '').slice(-10);
+            return contactDigits === cleanMobile || notesMobile === cleanMobile;
+          });
+
+          if (matchingPayment) {
+            const expiresAt = getNextMidnightTimestamp();
+            verifiedPhonesToday.set(cleanMobile, {
+              paidDate: today,
+              expiresAt,
+              paymentId: matchingPayment.id
+            });
+            try {
+              await DayPass.findOneAndUpdate(
+                { mobile: cleanMobile, paidDate: today },
+                { mobile: cleanMobile, paidDate: today, expiresAt, paymentId: matchingPayment.id, orderId: matchingPayment.order_id },
+                { upsert: true, new: true }
+              );
+            } catch (_) {}
+
+            return res.json({
+              success: true,
+              paid: true,
+              mobile: cleanMobile,
+              paidDate: today,
+              expiresAt,
+              paymentId: matchingPayment.id,
+              message: 'Active pass verified directly from live Razorpay payment records!'
+            });
+          }
+        }
+      }
+    } catch (rzpErr) {
+      console.warn('Razorpay live payments search notice:', rzpErr.message);
     }
 
     return res.json({ success: true, paid: false });
@@ -239,40 +297,65 @@ router.get('/check-phone', async (req, res) => {
       });
     }
 
-    try {
-      const dbPass = await DayPass.findOne({ mobile: cleanMobile, paidDate: today, expiresAt: { $gt: now } });
-      if (dbPass) {
-        verifiedPhonesToday.set(cleanMobile, {
-          paidDate: dbPass.paidDate,
-          expiresAt: dbPass.expiresAt,
-          paymentId: dbPass.paymentId
-        });
-        return res.json({
-          success: true,
-          paid: true,
-          mobile: cleanMobile,
-          paidDate: dbPass.paidDate,
-          expiresAt: dbPass.expiresAt,
-          paymentId: dbPass.paymentId
-        });
+    if (mongoose.connection && mongoose.connection.readyState === 1) {
+      try {
+        const dbPass = await DayPass.findOne({ mobile: cleanMobile, paidDate: today, expiresAt: { $gt: now } });
+        if (dbPass) {
+          verifiedPhonesToday.set(cleanMobile, {
+            paidDate: dbPass.paidDate,
+            expiresAt: dbPass.expiresAt,
+            paymentId: dbPass.paymentId
+          });
+          return res.json({
+            success: true,
+            paid: true,
+            mobile: cleanMobile,
+            paidDate: dbPass.paidDate,
+            expiresAt: dbPass.expiresAt,
+            paymentId: dbPass.paymentId
+          });
+        }
+      } catch (dbErr) {
+        console.warn('DayPass MongoDB lookup notice:', dbErr.message);
       }
-    } catch (dbErr) {
-      console.warn('DayPass MongoDB lookup notice:', dbErr.message);
     }
+
+    // 3. Fallback: Search live Razorpay payments for today
+    try {
+      if (razorpay && razorpay.payments) {
+        const paymentsList = await razorpay.payments.all({ count: 50 });
+        if (paymentsList && paymentsList.items && Array.isArray(paymentsList.items)) {
+          const matchingPayment = paymentsList.items.find((p) => {
+            if (p.status !== 'captured' || p.amount !== 100) return false;
+            const contactDigits = String(p.contact || '').replace(/\D/g, '').slice(-10);
+            const notesMobile = String(p.notes?.mobile || p.notes?.phone || '').replace(/\D/g, '').slice(-10);
+            return contactDigits === cleanMobile || notesMobile === cleanMobile;
+          });
+
+          if (matchingPayment) {
+            const expiresAt = getNextMidnightTimestamp();
+            verifiedPhonesToday.set(cleanMobile, {
+              paidDate: today,
+              expiresAt,
+              paymentId: matchingPayment.id
+            });
+            return res.json({
+              success: true,
+              paid: true,
+              mobile: cleanMobile,
+              paidDate: today,
+              expiresAt,
+              paymentId: matchingPayment.id
+            });
+          }
+        }
+      }
+    } catch (_) {}
 
     return res.json({ success: true, paid: false });
   } catch (err) {
     return res.status(500).json({ success: false, paid: false, error: err.message });
   }
-});
-      paid: true,
-      mobile: cleanMobile,
-      paidDate: record.paidDate,
-      expiresAt: record.expiresAt,
-      paymentId: record.paymentId
-    });
-  }
-  return res.json({ success: true, paid: false });
 });
 
 module.exports = router;

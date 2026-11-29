@@ -9,9 +9,26 @@ const crypto = require('crypto');
 const { GoogleGenAI } = require('@google/genai');
 const { cleanMathFormatting } = require('./mathFormatter');
 
+function cleanStudyText(text) {
+  if (!text || typeof text !== 'string') return text;
+  let out = text;
+  // Remove raw [DEFINITION BOX: ...] or > **DEFINITION BOX:** or > **வரையறை பெட்டி (Definition Box):**
+  out = out.replace(/>\s*\*\*DEFINITION BOX:?\*\*\s*/gi, '')
+           .replace(/>\s*\*\*வரையறை பெட்டி(\s*\(Definition Box\))?:?\*\*\s*/gi, '')
+           .replace(/\[DEFINITION BOX:\s*([^\]]+)\]/gi, '$1')
+           .replace(/\[DEFINITION BOX:?\]/gi, '')
+           .replace(/\[Definition Box:?\]/gi, '');
+
+  // Fix jumped numbering (e.g. 3 or 4 followed by 6)
+  out = out.replace(/(^|\n)4\.\s+([^\n]+)(\n+)6\.\s+/g, '$14. $2$35. ')
+           .replace(/(^|\n)3\.\s+([^\n]+)(\n+)6\.\s+/g, '$13. $2$34. ');
+
+  return cleanMathFormatting(out);
+}
+
 function sanitizeObjectMath(obj) {
   if (!obj) return obj;
-  if (typeof obj === 'string') return cleanMathFormatting(obj);
+  if (typeof obj === 'string') return cleanStudyText(obj);
   if (Array.isArray(obj)) return obj.map(sanitizeObjectMath);
   if (typeof obj === 'object') {
     const res = {};
@@ -78,13 +95,10 @@ function getGeminiClient() {
 }
 
 const CANDIDATE_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
   'gemini-3.8-flash',
-  'gemini-3.7-flash',
-  'gemini-2.5-flash'
+  'gemini-3.5-flash'
 ];
 
 /**
@@ -134,7 +148,7 @@ async function generateWithGemini(contents, systemInstruction, mimeType = 'appli
             contents,
             config
           }),
-          35000,
+          15000,
           `Gemini (${model})`
         );
         if (response && response.text) {
@@ -740,10 +754,10 @@ function generateLocalExamQA(prompt, language = 'en') {
         priority_tag: isTamil ? '⭐⭐⭐ முக்கிய பகுதி-B பல்கலைக்கழக வினா' : '⭐⭐⭐ Core Part B University Question',
         answer: {
           definition: isTamil
-            ? `> **வரையறை பெட்டி (Definition Box):**\n> **${topic1}** என்பது பாடத்திட்டத்தின் முக்கியக் கொள்கைகள், கோட்பாடுகள் மற்றும் அறிவியல்/பொறியியல் விதிகளை விளக்கும் ஒரு தலையாய தலைப்பாகும்.`
+            ? `**வரையறை:**\n**${topic1}** என்பது பாடத்திட்டத்தின் முக்கியக் கொள்கைகள், கோட்பாடுகள் மற்றும் அறிவியல்/பொறியியல் விதிகளை விளக்கும் ஒரு தலையாய தலைப்பாகும்.`
             : isCodingSubject
-              ? `> **DEFINITION BOX:**\n> **${topic1}** is an essential architectural paradigm engineered to provide deterministic access, bounded state transitions, and structured memory organization.`
-              : `> **DEFINITION BOX:**\n> **${topic1}** represents a foundational academic paradigm engineered to provide systematic principles, verifiable relationships, and structured analytical methodology.`,
+              ? `**Formal Definition:**\n**${topic1}** is an essential architectural paradigm engineered to provide deterministic access, bounded state transitions, and structured memory organization.`
+              : `**Formal Definition:**\n**${topic1}** represents a foundational academic paradigm engineered to provide systematic principles, verifiable relationships, and structured analytical methodology.`,
           architecture_structure: isTamil
             ? `- **அடிப்படை கட்டமைப்பு & கூறுகள்:** முக்கிய உட்கூறுகள் மற்றும் அவற்றின் முறைப்படுத்தப்பட்ட படிநிலைகள்.\n- **கோட்பாட்டு மாதிரி:** தத்துவார்த்த விதிகள் மற்றும் சூத்திரங்களின் ஒருங்கிணைப்பு.`
             : isCodingSubject
@@ -772,8 +786,8 @@ function generateLocalExamQA(prompt, language = 'en') {
         priority_tag: isTamil ? '⭐⭐⭐ அதிக மதிப்பெண் கட்டுரை வினா' : '⭐⭐⭐ High-Scoring Structured Essay',
         answer: {
           definition: isTamil
-            ? `> **வரையறை பெட்டி:**\n> **${topic2}** என்பது வள நுகர்வை குறைத்து செயல்பாட்டு செயல்திறனை அதிகரிக்கும் ஒரு முறையான வடிவமைப்பு கோட்பாடாகும்.`
-            : `> **DEFINITION BOX:**\n> **${topic2}** establishes systematic protocols for minimizing procedural overhead while guaranteeing structural integrity and consistency.`,
+            ? `**வரையறை:**\n**${topic2}** என்பது வள நுகர்வை குறைத்து செயல்பாட்டு செயல்திறனை அதிகரிக்கும் ஒரு முறையான வடிவமைப்பு கோட்பாடாகும்.`
+            : `**Formal Definition:**\n**${topic2}** establishes systematic protocols for minimizing procedural overhead while guaranteeing structural integrity and consistency.`,
           architecture_structure: isTamil
             ? `- **முக்கிய வடிவமைப்பு கூறுகள்:** முறைப்படுத்தப்பட்ட படிநிலைகள் மூலம் துரித அணுகல்.\n- **ஒருங்கிணைப்பு உத்தி:** அனைத்து துணை கூறுகளும் ஒருங்கிணைந்து செயல்படும் கட்டமைப்பு.`
             : `- **Architectural Pillars:** Aligned component structures maximizing operational efficiency.\n- **Modular Organization:** Layered functional boundaries ensuring deterministic execution.`,
@@ -1646,18 +1660,26 @@ CRITICAL TONE & ACCESSIBILITY REQUIREMENTS:
 2. STRICT SUBJECT ALIGNMENT (NO FORCED CODING OR RIGID METAPHORS):
    - Explain the EXACT academic topic scanned (Physics, Chemistry, History, Biology, Management, Economics, Computer Science, etc.).
    - If the material is a general theory topic, explain its core ideas, real-world examples, and key concepts naturally. NEVER mention coding, programming, pointers, or software unless the topic is actually computer science!
-3. STRUCTURE:
-   - Part 1: Friendly Greeting & Warm Intro: Hook the student with what this lesson is about and why it matters in daily life.
-   - Part 2: Step-by-Step Clear Explanation: Break down the core concepts into simple, intuitive chunks.
-   - Part 3: Real-World Example & Exam High-Score Tip: Share an easy everyday example and tips to write well in exams.
-   - Part 4: Cheerful Conclusion: Encouraging words for the student's study quest.
+3. MANDATORY 5-PARAGRAPH SPOKEN AUDIO STORY STRUCTURE (400 TO 600 WORDS MINIMUM):
+   The output must be formatted as exactly 5 rich, sequential spoken paragraphs separated by double newlines (\n\n):
+   - Paragraph 1: Friendly Greeting & Warm Classroom Intro: Greet the students warmly like an encouraging teacher. State the topic clearly, explain why we are studying this, and define what it means in simple school/college terms.
+   - Paragraph 2: Core Concept & Deep Working Principle: Break down the main theory, working mechanism, governing rules, and what actually happens step-by-step.
+   - Paragraph 3: Real-World Relatable Story & Everyday Metaphor: Use an engaging, vivid everyday story or real-world practical example (e.g. smartphone apps, transport, playground, kitchen, sports, nature, or industry) that makes the concept unforgettable.
+   - Paragraph 4: Examination High-Yield Scoring Tips & Mistakes to Avoid: Explain exactly how examiners ask questions on this in 2, 8, and 12-mark university/board exams, what key points must be written, and what common pitfalls to avoid.
+   - Paragraph 5: Inspiring Summary & Warm Sign-off: Summarize the key takeaways warmly, congratulate the student on learning this topic, and leave them feeling confident and energized.
+
+   TOTAL LENGTH: Minimum 400 to 600 words across the 5 paragraphs. Never produce a single short paragraph!
+
+4. PRONUNCIATION & PHONETICS FOR NATURAL TTS:
+   - For speech synthesis, write words phonetically natural for modern neural text-to-speech engines.
+   - Common English academic loanwords ('gravity', 'energy', 'force', 'formula', 'example', 'step', 'exam') sound best when blended naturally in daily spoken cadence.
 
 Return ONLY a valid JSON object matching:
 {
   "title": "Exact Chapter / Subject Title",
-  "simple_explanation": "Simple, clear breakdown of all syllabus concepts in natural everyday language...",
-  "story": "Warm, engaging, conversational spoken audio lesson written in natural daily spoken language...",
-  "audio_script": "Clean text-to-speech script optimized for natural audio reading..."
+  "simple_explanation": "Simple, clear 5-paragraph breakdown of all syllabus concepts in natural everyday language...",
+  "story": "Warm, engaging, 5-paragraph conversational spoken audio lesson (400-600 words) written in natural daily spoken language...",
+  "audio_script": "Clean text-to-speech script formatted in 5 paragraphs for natural audio reading..."
 }`;
 
     const rawText = await generateWithGemini(
@@ -1718,8 +1740,24 @@ Return ONLY a valid JSON object matching:
     const isTamil = (req.body?.language || 'ta') === 'ta';
 
     const fallbackStory = isTamil
-      ? `வணக்கம்! நாம் இப்போது ${firstLine} பாடத்தை மிக எளிமையாகவும் தெளிவாகவும் புரிந்து கொள்ளப் போகிறோம். இந்த பாடத்தில் கூறப்பட்டுள்ள முக்கிய கருத்துக்களை நிஜ வாழ்க்கை உதாரணங்களுடன் நாம் எளிதாக நினைவில் வைத்துக் கொள்ளலாம். தேர்வு வினாக்களில் கேட்கப்படும் முக்கிய வரையறைகள் மற்றும் கொள்கைகளை வரிசையாக படித்து புரிந்து கொண்டால் அதிக மதிப்பெண்களை மிக எளிதாக பெற முடியும்!`
-      : `Welcome! Let us understand ${firstLine} in a simple, engaging, and comprehensive way. The core principles covered here can be easily mastered through practical examples and systematic understanding. By mastering the fundamental definitions and key points, you can easily secure top marks in your examinations!`;
+      ? `வணக்கம் தம்பி, தங்கை! வாருங்கள், இன்று நாம் ${firstLine} பாடத்தை ஒரு சுவாரஸ்யமான கதையாகப் பார்த்து, மிக எளிதாகப் புரிந்து கொள்ளப் போகிறோம். பள்ளி மற்றும் கல்லூரிகளில் இந்தப் பாடம் மிகப்பெரிய தலைப்பாகத் தெரிந்தாலும், இதன் அடிப்படைக் கொள்கை மிக எளிமையானது. நம்மைச் சுற்றியுள்ள உலகம் எப்படி இயங்குகிறது என்பதை விளக்குவதே இந்த ${firstLine} பாடத்தின் முக்கிய நோக்கமாகும்.
+
+முதலில், இந்த தலைப்பின் அடிப்படைக் கொள்கையைப் பார்க்கலாம். இதில் கூறப்பட்டுள்ள விதிகள் அனைத்தும் காரண காரியங்களோடு தொடர்புடையவை. ஒரு செயல் நடக்கும் போது, அதற்குப் பின்னால் ஒரு குறிப்பிட்ட விதி அல்லது கட்டமைப்பு செயல்படுகிறது. இதை நாம் மனப்பாடம் செய்யாமல், ஒவ்வொரு படிநிலையாகப் புரிந்து கொண்டால், எந்தவிதக் குழப்பமும் இல்லாமல் நினைவில் நிலைத்து நிற்கும்.
+
+இதை ஒரு நிஜ வாழ்க்கை உதாரணத்தோடு ஒப்பிட்டுப் பார்ப்போம். நாம் தினமும் பயன்படுத்தும் மொபைல் போன் அல்லது வாகனங்களில் இந்த தத்துவம் எவ்வாறு பயன்படுகிறது என்று யோசித்துப் பாருங்கள். ஒரு அமைப்பு சீராக இயங்க வேண்டுமானால், அதன் உட்கூறுகள் அனைத்தும் ஒன்றோடொன்று துல்லியமாக இணைக்கப்பட்டிருக்க வேண்டும். அதே போலத்தான் இந்த ${firstLine} அமைப்பும் மிக நேர்த்தியாக வடிவமைக்கப்பட்டுள்ளது.
+
+இனி தேர்வு நோக்கில் இந்தப் பாடத்தை எப்படி அணுகுவது என்று பார்க்கலாம். பல்கலைக்கழக மற்றும் பள்ளித் தேர்வுகளில், இதிலிருந்து 2-மதிப்பெண் வரையறைகள் மற்றும் 8 அல்லது 12-மதிப்பெண் விரிவான வினாக்கள் அடிக்கடி கேட்கப்படுகின்றன. நீங்கள் விடை எழுதும் போது, முதலில் தெளிவான வரையறை, அடுத்து ஒரு எளிய வரைபடம், பிறகு அதன் செயல்பாட்டு படிநிலைகள், இறுதியாக நடைமுறைப் பயன்கள் என வரிசையாக எழுதினால் முழு மதிப்பெண்களையும் எளிதாகப் பெறலாம்.
+
+ஆகவே மாணவர்களே, இந்தப் பாடத்தைக் கண்டு நீங்கள் சிறிதும் பயப்படத் தேவையில்லை. நீங்கள் இப்போது இதன் அடிப்படைக் கொள்கையையும், தேர்வு விடை எழுதும் முறையையும் தெளிவாகத் தெரிந்து கொண்டீர்கள். நம்பிக்கையோடு படியுங்கள், தேர்வில் நிச்சயமாக நீங்கள் அதிக மதிப்பெண்களுடன் வெற்றி பெறுவீர்கள்! வாழ்த்துகள்!`
+      : `Hello students! Welcome to today's interactive audio lesson on ${firstLine}. While this topic might look intimidating in your textbook or university syllabus, its foundational concept is delightfully straightforward once you connect it with real-world intuition.
+
+Let's begin by understanding what ${firstLine} actually means at a fundamental level. In academic and scientific systems, every principle exists to solve a specific challenge—whether that is organizing information, managing energy, or ensuring predictability. When you understand the 'why' behind this concept, every subsequent derivation and formula falls naturally into place.
+
+To make this completely relatable, think of an everyday scenario you encounter all the time. Whether it is how your smartphone streams videos seamlessly or how modern traffic networks coordinate flow without bottlenecks, the exact same architectural logic powers ${firstLine}. Breaking the system down into modular components lets us see how individual parts collaborate to deliver reliable results.
+
+Now, let us focus on high-yield university exam strategy. Examiners specifically look for three crucial pillars in your answers: first, a crisp definition; second, a well-labeled schematic architecture diagram; and third, clear bullet points highlighting practical real-world applications and trade-offs. Presenting your answer with these structured headings guarantees maximum marks in both 8-mark and 12-mark questions.
+
+In conclusion, mastering ${firstLine} gives you both conceptual confidence and exam readiness. You now have a clear mental model of how this system operates and how to present it effectively. Keep your learning momentum going, stay curious, and you will excel in your academic journey!`;
 
     return res.status(200).json({
       success: true,
