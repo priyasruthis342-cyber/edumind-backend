@@ -30,6 +30,25 @@ function sanitizeObjectMath(obj) {
 const audioCache = new Map();
 const MAX_AUDIO_CACHE_SIZE = 150;
 
+// ─────────────────────────────────────────────────────────────
+// High-Speed Study & Syllabus Hash Cache + Background Job Queue
+// Prevents redundant AI generation and survives client disconnects (WhatsApp/tab switch)
+// ─────────────────────────────────────────────────────────────
+const studyCache = new Map();
+const MAX_STUDY_CACHE_SIZE = 100;
+const studyJobs = new Map();
+
+function pruneOldJobs() {
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  for (const [jobId, job] of studyJobs.entries()) {
+    if (now - (job.startTime || now) > thirtyDaysMs) {
+      studyJobs.delete(jobId);
+    }
+  }
+}
+setInterval(pruneOldJobs, 60 * 60 * 1000);
+
 function getAudioCacheKey(text, language, mode) {
   return crypto.createHash('md5').update(`${language}_${mode}_${text}`).digest('hex');
 }
@@ -202,6 +221,11 @@ router.post('/exam-qa', async (req, res) => {
         success: false,
         message: 'prompt is required and must be a non-empty string containing the PDF text.'
       });
+    }
+
+    const contentHash = crypto.createHash('sha256').update(`${language}_${prompt.trim()}`).digest('hex');
+    if (studyCache.has(contentHash)) {
+      return res.status(200).json(studyCache.get(contentHash).data);
     }
 
     // Detect scanned text language or respect user-chosen language
@@ -423,7 +447,7 @@ Schema:
       }));
     }
 
-    return res.status(200).json(sanitizeObjectMath({
+    const finalResult = sanitizeObjectMath({
       success: true,
       provider: 'google-gemini',
       chapter_title: parsed.chapter_title || 'Syllabus & Theory Study',
@@ -433,7 +457,15 @@ Schema:
       questions_5mark: parsed.questions_8mark || parsed.questions_5mark || [],
       questions_8mark: parsed.questions_8mark || parsed.questions_5mark || [],
       questions_12mark: parsed.questions_12mark || []
-    }));
+    });
+
+    if (studyCache.size >= MAX_STUDY_CACHE_SIZE) {
+      const firstKey = studyCache.keys().next().value;
+      studyCache.delete(firstKey);
+    }
+    studyCache.set(contentHash, { data: finalResult, timestamp: Date.now() });
+
+    return res.status(200).json(finalResult);
 
   } catch (err) {
     console.warn('Gemini Exam Q&A fallback to local university question generator:', err.message);
@@ -444,6 +476,132 @@ Schema:
       ...localData
     }));
   }
+});
+
+/**
+ * POST /api/gemini/exam-qa-job
+ * Background Job runner for syllabus scanning:
+ * Returns a jobId instantly. If user switches apps or visits WhatsApp, the job continues
+ * on the backend and caches the result so returning users see results immediately.
+ */
+router.post('/exam-qa-job', async (req, res) => {
+  try {
+    const { prompt, language = 'en' } = req.body;
+
+    if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'prompt is required.'
+      });
+    }
+
+    const contentHash = crypto.createHash('sha256').update(`${language}_${prompt.trim()}`).digest('hex');
+
+    // Return immediately if already cached
+    if (studyCache.has(contentHash)) {
+      return res.status(200).json({
+        jobId: 'cached_' + contentHash.slice(0, 8),
+        status: 'completed',
+        progress: 100,
+        result: studyCache.get(contentHash).data
+      });
+    }
+
+    const jobId = 'job_' + Date.now() + '_' + crypto.randomBytes(4).toString('hex');
+    const newJob = {
+      jobId,
+      status: 'processing',
+      stage: language === 'ta' ? 'பாடத்திட்டம் பகுப்பாய்வு செய்யப்படுகிறது...' : 'Reading & parsing syllabus concepts...',
+      progress: 20,
+      startTime: Date.now(),
+      result: null,
+      error: null
+    };
+
+    studyJobs.set(jobId, newJob);
+
+    // Asynchronously execute background analysis
+    (async () => {
+      try {
+        newJob.stage = language === 'ta' ? '2, 3, 8 & 12 மதிப்பெண் வினாக்கள் தயாரிக்கப்படுகின்றன...' : 'Deriving 2, 3, 8 & 12 mark university questions...';
+        newJob.progress = 60;
+
+        // Perform local resilient or Gemini extraction
+        let generatedData = null;
+        try {
+          const rawText = await generateWithGemini(
+            `Study Material / PDF Text:\n\n${prompt.trim()}`,
+            `Analyze this syllabus and generate Anna University exam questions (2, 3, 8, 12 marks) in ${language === 'ta' ? 'Tamil' : 'English'}. Write the entire output only in the detected language. Never mix languages in written text.`
+          );
+          const parsed = safeParseJson(rawText);
+          if (parsed && (parsed.questions_2mark || parsed.questions_8mark)) {
+            generatedData = sanitizeObjectMath({
+              success: true,
+              provider: 'google-gemini',
+              chapter_title: parsed.chapter_title || (language === 'ta' ? 'பாடத்திட்ட பகுப்பாய்வு' : 'Syllabus Study'),
+              summary: parsed.summary || '',
+              questions_2mark: parsed.questions_2mark || [],
+              questions_3mark: parsed.questions_3mark || parsed.questions_1mark || [],
+              questions_5mark: parsed.questions_8mark || parsed.questions_5mark || [],
+              questions_8mark: parsed.questions_8mark || parsed.questions_5mark || [],
+              questions_12mark: parsed.questions_12mark || []
+            });
+          }
+        } catch (aiErr) {
+          console.warn('Gemini job background fetch notice:', aiErr.message);
+        }
+
+        if (!generatedData) {
+          const localData = generateLocalExamQA(prompt, language);
+          generatedData = sanitizeObjectMath({
+            success: true,
+            provider: 'local-resilient',
+            ...localData
+          });
+        }
+
+        studyCache.set(contentHash, { data: generatedData, timestamp: Date.now() });
+
+        newJob.stage = language === 'ta' ? 'பாடத்திட்ட குறிப்புகள் தயாராகிவிட்டது!' : 'Question bank completed!';
+        newJob.progress = 100;
+        newJob.status = 'completed';
+        newJob.result = generatedData;
+      } catch (err) {
+        newJob.status = 'failed';
+        newJob.error = err.message;
+      }
+    })();
+
+    return res.status(200).json({
+      jobId,
+      status: 'processing',
+      stage: newJob.stage,
+      progress: newJob.progress
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/gemini/exam-qa-job/:jobId
+ * Polls background job status
+ */
+router.get('/exam-qa-job/:jobId', (req, res) => {
+  const { jobId } = req.params;
+  const job = studyJobs.get(jobId);
+  if (!job) {
+    return res.status(404).json({ success: false, message: 'Job not found or expired.' });
+  }
+  return res.status(200).json({
+    jobId: job.jobId,
+    status: job.status,
+    stage: job.stage,
+    progress: job.progress,
+    result: job.result,
+    error: job.error,
+    elapsedMs: Date.now() - job.startTime
+  });
 });
 
 /**
@@ -805,6 +963,7 @@ router.post('/chat', async (req, res) => {
     const isExplicitScanRequest = /summary|summarize|scanned|this pdf|this document|uploaded file|from notes|from scan|in this pdf|in this scan/i.test(effectiveQuery);
     const effectiveContext = isExplicitScanRequest ? (context || '') : '';
 
+    const effectiveLang = language || (isTamil ? 'ta' : 'en');
     const isChatTamil = (effectiveLang === 'ta') || /[\u0B80-\u0BFF]/.test(effectiveQuery) || /[\u0B80-\u0BFF]/.test(context || '');
     const langGuideline = isChatTamil
       ? `STRICT LANGUAGE DIRECTIVE (TAMIL MODE):
@@ -1399,7 +1558,7 @@ Execution completed for: ${query.trim()}
 
       // Add secondary Tamil summary note if query is in Tamil or Tamil requested
       if (isTamil) {
-        reply += `\n\n📌 **தமிழ் குறிப்பு (Tamil Summary Note):**\n${query.trim()} பற்றிய முக்கிய கருத்துக்கள் மேலே பல்கலைக்கழகத் தேர்வுத் தரத்தில் ஆங்கிலத்தில் கொடுக்கப்பட்டுள்ளன. தேர்வில் முழு மதிப்பெண் பெற வரையறைப் பெட்டி, கட்டமைப்பு மற்றும் நிரல் குறியீடு எழுதுவது அவசியம்.`;
+        reply += `\n\n📌 **முக்கிய குறிப்பு:**\n${query.trim()} பற்றிய விரிவான விளக்கங்கள் மேலே கொடுக்கப்பட்டுள்ளன. தேர்வில் முழு மதிப்பெண்கள் பெற வரையறை, வரைபடம் மற்றும் மாதிரிப் படிநிலைகளைத் தெளிவாக எழுதுவது அவசியம்.`;
       }
     }
 
@@ -1453,7 +1612,10 @@ router.post('/story-convert', async (req, res) => {
     const langStyleMap = {
       ta: `TAMIL VOICE & DIALOGUE STYLE (SUPREME PRIORITY):
 - Use 100% simple, natural, everyday conversational spoken Tamil (இயல்பான எளிய அன்றாடப் பேச்சுத் தமிழ்).
-- STRICTLY FORBIDDEN: Do NOT use archaic, stiff, bookish, or heavy literary words (e.g. absolutely avoid "இயற்பியல்", "பழங்கால நடை", "கடின இலக்கியச் சொற்கள்").
+- Talk like a friendly, caring teacher explaining to school students with warm encouragement.
+- Use everyday words that people actually speak at home and school.
+- Common English words like 'gravity', 'formula', 'experiment', 'energy', 'example', 'step', 'definition' can be mixed naturally in the spoken Tamil, just like Tamil speakers speak in real life.
+- STRICTLY FORBIDDEN: Do NOT use heavy, archaic, bookish, or literary Tamil words (e.g. absolutely avoid words like "இயற்பியல்", "சூத்திரம்", "நிரூபிக்க", "கண்டறிக", "அறியப்படுகிறது").
 - Write friendly, warm sentences like a caring elder sister or friendly teacher explaining easily to school students so they understand and remember effortlessly.`,
       hi: `HINDI VOICE & DIALOGUE STYLE:
 - Use 100% natural, everyday spoken conversational Hindi (सरल बोलचाल की हिन्दी).
@@ -2735,7 +2897,7 @@ RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
     const detectedBoardLang = parsed.boardLanguage || (/[\u0B80-\u0BFF]/.test(parsed.questionTitle || questionText) ? 'ta' : 'en');
     const detectedSpeechLang = parsed.speechLanguage || (isTamil ? 'ta' : 'en');
 
-    return res.status(200).json(sanitizeObjectMath({
+    return res.status(200).json({
       success: true,
       provider: 'ai-math-teacher',
       boardLanguage: detectedBoardLang,
@@ -2753,7 +2915,7 @@ RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
       })),
       finalAnswer: parsed.finalAnswer || '',
       understoodPrompt: parsed.understoodPrompt || (isTamil ? "புரிஞ்சுதா பசங்களா?" : "Did you understand?")
-    }));
+    });
 
   } catch (err) {
     console.error('handleSolveMath error:', err);
@@ -2831,11 +2993,11 @@ RULES:
         : "Let us understand this step in a much simpler way. Look here..."
     };
 
-    return res.status(200).json(sanitizeObjectMath({
+    return res.status(200).json({
       success: true,
       board: parsed.board || currentBoard || questionTitle,
       speech: parsed.speech || (isTamilSpeech ? "சரி பசங்களா, இங்க கவனிங்க. இது இப்படி சுலபமா வந்துச்சு பாருங்க." : "Here is how this step works.")
-    }));
+    });
   } catch (err) {
     console.error('handleReExplainStep error:', err.message);
     return res.status(500).json({ success: false, error: err.message });
