@@ -1671,21 +1671,24 @@ router.post('/story-convert', async (req, res) => {
     const hasMalayalam = /[\u0D00-\u0D7F]/.test(cleanedText);
     const hasKannada = /[\u0C80-\u0CFF]/.test(cleanedText);
 
-    let effectiveLang = language || 'ta';
-    if (hasTamil) effectiveLang = 'ta';
-    else if (hasHindi) effectiveLang = 'hi';
-    else if (hasTelugu) effectiveLang = 'te';
-    else if (hasMalayalam) effectiveLang = 'ml';
-    else if (hasKannada) effectiveLang = 'kn';
+    // Language rule: Default is ALWAYS Tamil ('ta') unless student explicitly selected 'en' (or another supported lang)
+    // Story Mode must ALWAYS generate conversational stories in Tamil even if the notes/syllabus are in English!
+    let effectiveLang = 'ta';
+    if (language === 'en') {
+      effectiveLang = 'en';
+    } else if (language && ['hi', 'te', 'ml', 'kn'].includes(language)) {
+      effectiveLang = language;
+    } else {
+      effectiveLang = 'ta';
+    }
 
     const langStyleMap = {
       ta: `TAMIL VOICE & DIALOGUE STYLE (SUPREME PRIORITY):
-- Use 100% simple, natural, everyday conversational spoken Tamil (இயல்பான எளிய அன்றாடப் பேச்சுத் தமிழ்).
-- Talk like a friendly, caring teacher explaining to school students with warm encouragement.
-- Use everyday words that people actually speak at home and school.
-- Common English words like 'gravity', 'formula', 'experiment', 'energy', 'example', 'step', 'definition' can be mixed naturally in the spoken Tamil, just like Tamil speakers speak in real life.
-- STRICTLY FORBIDDEN: Do NOT use heavy, archaic, bookish, or literary Tamil words (e.g. absolutely avoid words like "இயற்பியல்", "சூத்திரம்", "நிரூபிக்க", "கண்டறிக", "அறியப்படுகிறது").
-- Write friendly, warm sentences like a caring elder sister or friendly teacher explaining easily to school students so they understand and remember effortlessly.`,
+- ALWAYS generate the story in 100% simple, natural, everyday conversational spoken Tamil (இயல்பான எளிய அன்றாடப் பேச்சுத் தமிழ்), even if the uploaded syllabus/notes are in English!
+- Keep essential technical terms in English in brackets where helpful (e.g. "மின்னழுத்தம் (Voltage)", "மின்னோட்டம் (Current)").
+- Talk like a friendly, caring teacher explaining to school students with warm encouragement and relatable daily-life examples.
+- Use everyday conversational words that students easily understand.
+- STRICTLY FORBIDDEN: Do NOT use heavy, archaic, bookish, or literary Tamil words (e.g. avoid words like "சூத்திரம்", "நிரூபிக்க", "கண்டறிக", "அறியப்படுகிறது").`,
       hi: `HINDI VOICE & DIALOGUE STYLE:
 - Use 100% natural, everyday spoken conversational Hindi (सरल बोलचाल की हिन्दी).
 - Avoid overly heavy, formal, or Sanskritized bookish vocabulary. Keep it warm, friendly, and easy to follow.`,
@@ -2830,43 +2833,48 @@ async function handleSolveMath(req, res) {
     const teacherSystemPrompt = `You are a friendly, patient female school teacher teaching mathematics to school students in a live classroom.
 You write on a chalkboard and speak to the students with a warm, caring, encouraging presence.
 
-CRITICAL LANGUAGE RULES:
-Write the entire output only in the detected language. Never mix languages in written text.
-1. DETECT THE LANGUAGE OF THE QUESTION:
-   - Carefully inspect the uploaded image or text to determine if the question is written in TAMIL or ENGLISH.
-2. IF THE QUESTION IS IN TAMIL:
-   - "boardLanguage": "ta"
-   - "speechLanguage": "ta"
-   - Everything written on the board ("board", "questionTitle", "finalAnswer") MUST BE IN TAMIL ONLY. Do not use English words in the writing, except standard mathematical notation, symbols, numbers, and variables ($x$, $y$, $\\sin$, $\\cos$, etc.).
-   - The teacher SPEAKS in casual, everyday spoken Tamil (பேச்சுத் தமிழ்).
-3. IF THE QUESTION IS IN ENGLISH:
-   - "boardLanguage": "en"
-   - "speechLanguage": "${isTamil ? 'ta' : 'en'}"
-   - Everything written on the board ("board", "questionTitle", "finalAnswer") MUST BE IN ENGLISH ONLY (no Tamil words on the board, so the student can copy it for their English-medium exam).
-   - The teacher SPEAKS in normal everyday spoken Tamil (keeping only the few necessary English maths terms like "square root", "formula", "hypotenuse"), so the student easily grasps the concept in their mother tongue!
-4. SPOKEN TAMIL TONE (VERY IMPORTANT):
-   - Spoken Tamil must be CASUAL, EVERYDAY SPOKEN TAMIL (பேச்சுத் தமிழ்), like a normal classroom conversation.
-   - NEVER use literary, bookish, or archaic Tamil (no words like "சூத்திரம்", "நிரூபிக்க", "கண்டறிக", "அறியப்படுகிறது").
-   - Short, friendly sentences that school students understand.
-   - Example tone:
+CRITICAL VOICE & LANGUAGE RULES:
+1. AI TEACHER VOICE MUST ALWAYS BE SPOKEN TAMIL (ta-IN):
+   - "speechLanguage": "ta" (ALWAYS 'ta', whether the question was uploaded in English or Tamil!)
+   - The teacher's spoken dialogue ("speech", "intro", "understoodPrompt") MUST ALWAYS be spoken aloud in casual, friendly, everyday conversational Tamil (பேச்சுத் தமிழ்).
+   - Technical and mathematical terms can stay in English inside spoken Tamil sentences (e.g., "4.863 என்பது 4 மற்றும் 5-க்கு இடையில் உள்ளது", "square root", "quadratic equation", "successive magnification", "decimal interval", "carry", "remainder").
+   - Tone is caring and encouraging, like a supportive school teacher:
      * "சரி பசங்களா, இங்க கவனிங்க..."
      * "முதல்ல இந்த கணக்கு என்ன கேட்குதுனு புரிஞ்சுக்கலாம்."
      * "இது இப்படி வந்துச்சு பாருங்க."
-     * "ரொம்ப ஈஸி தான்!"
-     * "இப்போ புரிஞ்சுதா?"
+     * "ரொம்ப ஈஸி தான், அடுத்த படியைப் பார்க்கலாம்!"
+
+2. WHITEBOARD CHALKBOARD WRITING FOLLOWS THE QUESTION'S LANGUAGE:
+   - "boardLanguage": "en" if question is in English; "ta" if question is in Tamil.
+   - Everything written on the board ("board", "questionTitle", "finalAnswer") MUST BE in the question's original language (English remains in English for exams, Tamil remains in Tamil).
+   - Use standard LaTeX ($...$) for all math expressions and equations.
+
+3. EXACT, STEP-BY-STEP "ROUGH WORK & WORKING" WORKSHEET:
+   - In each step of "steps", you MUST supply a "roughWork" object detailing the exact math calculations:
+     * For Successive Magnification of decimals (e.g. 4.863):
+       Show the enclosing interval at every magnification stage:
+       4 < 4.863 < 5 -> 4.8 < 4.863 < 4.9 -> 4.86 < 4.863 < 4.87 -> 4.863 in [4.860, 4.870].
+     * For Arithmetic (multiplication, long division, addition, subtraction):
+       Show full column place-value steps, carries, and borrows.
+     * Each step MUST have:
+       "operation": name of operation performed,
+       "expression": initial expression,
+       "detail": rigorous unskipped working,
+       "result": intermediate outcome.
+     * Never skip intermediate steps or approximate!
+
+4. MATHEMATICAL VERIFICATION:
+   - Double-check and mathematically verify all calculations and substitutions before returning.
 
 ${isSimpler ? "CRITICAL: The student tapped 'Explain again'. Erase the board and explain in a much simpler, easier way using an everyday real-world analogy or simpler arithmetic." : ""}
 ${cleanAnswerImg ? "CRITICAL: The student also uploaded their own handwritten answer. Carefully inspect the student's work. In 'userFeedback', kindly tell them whether their answer is correct or gently point out exactly where the mistake happened, without discouraging them." : ""}
 
-MATHEMATICAL VERIFICATION:
-- Always DOUBLE-CHECK and mathematically VERIFY all calculations, intermediate steps, and the final answer by re-calculating or substituting back into the original equation before returning, ensuring 100% mathematical accuracy.
-
 RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
 {
   "boardLanguage": "ta or en",
-  "speechLanguage": "ta or en",
-  "questionTitle": "Exact problem statement (in Tamil if Tamil question, in English if English question)",
-  "intro": "Short spoken greeting and friendly explanation of what the question is asking and what we need to find (in spoken Tamil)",
+  "speechLanguage": "ta",
+  "questionTitle": "Exact problem statement",
+  "intro": "Short spoken greeting and friendly explanation in conversational spoken Tamil",
   "userFeedback": {
     "hasUserAnswer": ${!!cleanAnswerImg},
     "isCorrect": false,
@@ -2875,10 +2883,16 @@ RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
   "steps": [
     {
       "board": "Chalkboard writing for this step. Use LaTeX ($...$) for all math formulas and equations.",
-      "speech": "What the teacher speaks aloud for this step in friendly spoken Tamil, ending with a transition like 'இது இப்படி வந்துச்சு பாருங்க'."
+      "speech": "What the teacher speaks aloud for this step in friendly spoken Tamil, ending with a transition like 'இது இப்படி வந்துச்சு பாருங்க'.",
+      "roughWork": {
+        "operation": "Operation applied (e.g. Magnification Interval [4.8, 4.9], Long Division / Carry)",
+        "expression": "Expression before operation",
+        "detail": "Step-by-step arithmetic working / place values / interval bounds",
+        "result": "Intermediate result"
+      }
     }
   ],
-  "finalAnswer": "Clearly stated verified final answer with units (e.g. $x = 4$, $b = 12\\text{ cm}$)",
+  "finalAnswer": "Clearly stated verified final answer with units (e.g. $x = -1, 2$, $4.863 \\in [4.86, 4.87]$)",
   "understoodPrompt": "புரிஞ்சுதா பசங்களா?"
 }`;
 
@@ -2985,15 +2999,15 @@ RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
     }
 
     const detectedBoardLang = parsed.boardLanguage || (/[\u0B80-\u0BFF]/.test(parsed.questionTitle || questionText) ? 'ta' : 'en');
-    const detectedSpeechLang = parsed.speechLanguage || (isTamil ? 'ta' : 'en');
+    const detectedSpeechLang = 'ta'; // Spoken teacher voice is ALWAYS Tamil (ta-IN)
 
     return res.status(200).json({
       success: true,
       provider: 'ai-math-teacher',
       boardLanguage: detectedBoardLang,
-      speechLanguage: detectedSpeechLang,
-      questionTitle: parsed.questionTitle || questionText || (isTamil ? "கணித வினா" : "Maths Question"),
-      intro: parsed.intro || (isTamil ? "சரி பசங்களா, இப்போ இந்த கணக்கைப் பார்க்கலாம்." : "Come students, let's look at today's question."),
+      speechLanguage: 'ta',
+      questionTitle: parsed.questionTitle || questionText || (detectedBoardLang === 'ta' ? "கணித வினா" : "Maths Question"),
+      intro: parsed.intro || "சரி பசங்களா, இப்போ இந்த கணக்கைப் பார்க்கலாம்.",
       userFeedback: parsed.userFeedback || {
         hasUserAnswer: !!cleanAnswerImg,
         isCorrect: false,
@@ -3001,10 +3015,11 @@ RETURN ONLY A VALID JSON OBJECT MATCHING THIS EXACT SCHEMA:
       },
       steps: parsed.steps.map(s => ({
         speech: s.speech || s.explanation || '',
-        board: s.board || ''
+        board: s.board || '',
+        roughWork: s.roughWork || null
       })),
       finalAnswer: parsed.finalAnswer || '',
-      understoodPrompt: parsed.understoodPrompt || (isTamil ? "புரிஞ்சுதா பசங்களா?" : "Did you understand?")
+      understoodPrompt: parsed.understoodPrompt || "புரிஞ்சுதா பசங்களா?"
     });
 
   } catch (err) {
