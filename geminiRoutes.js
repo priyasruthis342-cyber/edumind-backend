@@ -1177,6 +1177,7 @@ ${effectiveContext ? `SYLLABUS / CHAPTER CONTEXT (BACKGROUND REFERENCE ONLY - DO
 
     if (!reply || !reply.trim()) {
       const qLower = query.toLowerCase();
+      const isGreeting = /^(hi|hello|hey|vanakkam|வணக்கம்|ஹலோ|hai|greetings|good\s*(morning|afternoon|evening))\b/i.test(query.trim());
       const wantsOnlyNames = /நேம் மட்டும்|டெஃபினிஷன்லாம் எதுவும் வேண்டாம்|டெபனிஷன் வேண்டாம்|only names|names only|no definitions?|without definition/i.test(qLower);
       const wantsOnlyTypes = wantsOnlyNames || /only\s*types?|types?\s*only|give me (a )?only types?|just\s*types?|list\s*types?|types\s*list|டைப் மட்டும்|பாயிண்ட் பாயிண்ட்டா/i.test(qLower);
       const wantsTypes = wantsOnlyTypes || /type|category|categories|kinds|டைப்/i.test(qLower);
@@ -1192,7 +1193,11 @@ ${effectiveContext ? `SYLLABUS / CHAPTER CONTEXT (BACKGROUND REFERENCE ONLY - DO
       const wantsOnlyCode = /only\s*code|code\s*only|just\s*code|give me (a )?only code/i.test(qLower);
       const wantsOnlyExample = /only\s*example|just (an? )?example/i.test(qLower);
 
-      if (wantsOnlyTypes && wantsEventHandling) {
+      if (isGreeting) {
+        reply = isTamil
+          ? 'வணக்கம் மாணவரே! நான் உங்கள் EduMind AI கல்வி உதவியாளர். உங்களுக்கு தேவையான பாடக் குறிப்புகள், சூத்திரங்கள், 8/12-மதிப்பெண் விடை அமைப்புகள் அல்லது ஏதேனும் கணக்குகள் இருந்தால் தயங்காமல் கேளுங்கள், கற்றுக்கொள்ள நான் உதவுகிறேன்!'
+          : "Hello! I am EduMind AI, your personal study assistant. How can I help with your studies today? You can ask me to explain any topic, solve a math problem, summarize 8/12-mark exam notes, or clarify difficult concepts!";
+      } else if (wantsOnlyTypes && wantsEventHandling) {
         if (wantsOnlyNames) {
           reply = `### 📂 Types of Event Handling (Names Only):
 
