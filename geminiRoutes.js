@@ -218,13 +218,19 @@ router.post('/exam-qa', async (req, res) => {
     if (hasMalayalam && effectiveLang === 'en') effectiveLang = 'ml';
     if (hasKannada && effectiveLang === 'en') effectiveLang = 'kn';
 
+    const isTamil = (effectiveLang === 'ta');
+    const prioritySample2 = isTamil ? "⭐⭐ முதன்மைப் பகுதி A வரையறை" : "⭐⭐ Essential Part A Definition";
+    const prioritySample3 = isTamil ? "⭐⭐ முக்கியக் கோட்பாட்டு வினா" : "⭐⭐ Conceptual Bridge Question";
+    const prioritySample8 = isTamil ? "⭐⭐⭐ முதன்மைப் பகுதி B வினா" : "⭐⭐⭐ Core Part B University Question";
+    const prioritySample12 = isTamil ? "⭐⭐⭐ முழுமையான 12-மதிப்பெண் கட்டுரை வினா" : "⭐⭐⭐ Comprehensive 12-Mark University Essay";
+
     const langNameMap = {
-      ta: 'Tamil (தமிழ்) - அனைத்து தலைப்புகள், சுருக்கம், கேள்விகள் (2, 3, 8, 12 மதிப்பெண்), விளக்கங்கள் மற்றும் பதில்கள் அனைத்தும் முழுமையாக எளிய, இயல்பான தமிழ் மொழியில் (Tamil) எழுதப்பட வேண்டும்.',
-      hi: 'Hindi (हिन्दी) - सभी शीर्षक, सारांश, प्रश्न (2, 3, 8, 12 अंक), परिभाषाएँ, व्याख्याएँ और उत्तर पूरी तरह से सरल और स्पष्ट हिन्दी (Hindi) में होने चाहिए।',
-      te: 'Telugu (తెలుగు) - అన్ని శీర్షికలు, సారాంశం, ప్రశ్నలు (2, 3, 8, 12 మార్కులు), వివరణలు మరియు సమాధానాలు పూర్తిగా సహజమైన తెలుగు (Telugu) భాషలో ఉండాలి.',
-      ml: 'Malayalam (മലയാളം) - എല്ലാ ചോദ്യങ്ങളും (2, 3, 8, 12 മാർക്കുകൾ), തലക്കെട്ടുകളും, ഉത്തരങ്ങളും പൂർണ്ണമായും മലയാളത്തിൽ (Malayalam) ആയിരിക്കണം.',
-      kn: 'Kannada (ಕನ್ನಡ) - ಎಲ್ಲಾ ಪ್ರಶ್ನೆಗಳು (2, 3, 8, 12 ಅಂಕಗಳು), ಶೀರ್ಷಿಕೆಗಳು, ವ್ಯಾಖ್ಯಾನಗಳು ಮತ್ತು ಉತ್ತರಗಳು ಸಂಪೂರ್ಣವಾಗಿ ಕನ್ನಡದಲ್ಲಿ (Kannada) ಇರಬೇಕು.',
-      en: 'English - Professional, clear, academic Indian university examination standard.'
+      ta: 'Tamil (தமிழ்) - அனைத்து தலைப்புகள், சுருக்கம், கேள்விகள் (2, 3, 8, 12 மதிப்பெண்), விளக்கங்கள் மற்றும் பதில்கள் அனைத்தும் முழுமையாக எளிய, இயல்பான தமிழ் மொழியில் (Tamil) எழுதப்பட வேண்டும். Write the entire output only in the detected language. Never mix languages in written text.',
+      hi: 'Hindi (हिन्दी) - सभी शीर्षक, सारांश, प्रश्न (2, 3, 8, 12 अंक), परिभाषाएँ, व्याख्याएँ और उत्तर पूरी तरह से सरल और स्पष्ट हिन्दी (Hindi) में होने चाहिए। Write the entire output only in the detected language. Never mix languages in written text.',
+      te: 'Telugu (తెలుగు) - అన్ని శీర్షికలు, సారాంశం, ప్రశ్నలు (2, 3, 8, 12 మార్కులు), వివరణలు మరియు సమాధానాలు పూర్తిగా సహజమైన తెలుగు (Telugu) భాషలో ఉండాలి। Write the entire output only in the detected language. Never mix languages in written text.',
+      ml: 'Malayalam (മലയാളം) - എല്ലാ ചോദ്യങ്ങളും (2, 3, 8, 12 മാർക്കുകൾ), തലക്കെട്ടുകളും, ഉത്തരങ്ങളും പൂർണ്ണമായും മലയാളത്തിൽ (Malayalam) ആയിരിക്കണം. Write the entire output only in the detected language. Never mix languages in written text.',
+      kn: 'Kannada (ಕನ್ನಡ) - ಎಲ್ಲಾ ಪ್ರಶ್ನೆಗಳು (2, 3, 8, 12 ಅಂಕಗಳು), ಶೀರ್ಷಿಕೆಗಳು, ವ್ಯಾಖ್ಯಾನಗಳು ಮತ್ತು ಉತ್ತರಗಳು ಸಂಪೂರ್ಣವಾಗಿ ಕನ್ನಡದಲ್ಲಿ (Kannada) ಇರಬೇಕು. Write the entire output only in the detected language. Never mix languages in written text.',
+      en: 'English - Professional, clear, academic Indian university examination standard. Write the entire output only in the detected language. Never mix languages in written text.'
     };
     const targetLangDesc = langNameMap[effectiveLang] || langNameMap.en;
 
@@ -243,8 +249,10 @@ Generate an exhaustive exam question bank with detailed, high-scoring answers fo
 
 CRITICAL DIRECTIVE 1: STRICT LANGUAGE COMPLIANCE (HIGHEST PRIORITY):
 - TARGET LANGUAGE: ${targetLangDesc}
-- You must generate ALL output—the chapter_title, summary, all 2-mark, 3-mark, 8-mark, and 12-mark questions, definitions, detailed explanations, bullet points, and conclusions—STRICTLY AND ENTIRELY IN THE TARGET LANGUAGE (${effectiveLang.toUpperCase()}).
-- DO NOT default to English when the user selected or scanned content in Tamil, Hindi, Telugu, Malayalam, or Kannada!
+- Write the entire output only in the detected language (${isTamil ? 'TAMIL' : 'ENGLISH'}). Never mix languages in written text.
+- If TAMIL: every output must be fully in Tamil. This includes chapter_title, summary, all questions (2/3/8/12-mark), answers, notes, headings, definitions, bullet points, and priority_tag (e.g. "${prioritySample2}", "${prioritySample8}"). No English words anywhere, except maths symbols, numbers, variable letters and unavoidable technical terms.
+- If ENGLISH: every written output must be fully in English, with no Tamil words.
+- DO NOT default to English or mix English into Tamil mode under any circumstances!
 
 CRITICAL DIRECTIVE 2: DYNAMIC SUBJECT RELEVANCE & ZERO UNWANTED CODING:
 - Analyze what subject the user actually scanned (e.g. Physics, Chemistry, Biology, Mathematics, History, Management, Business Systems, Law, Economics, Mechanical, Civil, Computer Science, etc.).
@@ -290,27 +298,27 @@ OUTPUT FORMAT:
 Return ONLY a valid, parseable JSON object without markdown fences or backticks.
 Schema:
 {
-  "chapter_title": "Detected Title of Chapter or Subject",
-  "summary": "Comprehensive 3-4 sentence overview of core concepts covered in the text.",
+  "chapter_title": "${isTamil ? 'பாடத்தின் பெயர் அல்லது பாடம்' : 'Detected Title of Chapter or Subject'}",
+  "summary": "${isTamil ? 'பாடத்தின் சுருக்கம் 3-4 வரிகளில்...' : 'Comprehensive 3-4 sentence overview of core concepts covered in the text.'}",
   "questions_2mark": [
-    { "id": 1, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "⭐⭐ Essential Part A Definition" },
-    { "id": 2, "question": "...", "answer": "...", "importance_stars": 3, "priority_tag": "⭐⭐⭐ High Frequency Exam Topic" },
-    { "id": 3, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "⭐⭐ Essential Part A Definition" },
-    { "id": 4, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "⭐⭐ Core Syllabus Formula" },
-    { "id": 5, "question": "...", "answer": "...", "importance_stars": 3, "priority_tag": "⭐⭐⭐ Frequently Repeated Topic" }
+    { "id": 1, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "${prioritySample2}" },
+    { "id": 2, "question": "...", "answer": "...", "importance_stars": 3, "priority_tag": "${prioritySample2}" },
+    { "id": 3, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "${prioritySample2}" },
+    { "id": 4, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "${prioritySample2}" },
+    { "id": 5, "question": "...", "answer": "...", "importance_stars": 3, "priority_tag": "${prioritySample2}" }
   ],
   "questions_3mark": [
-    { "id": 1, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "⭐⭐ Conceptual Bridge Question" },
-    { "id": 2, "question": "...", "answer": "...", "importance_stars": 3, "priority_tag": "⭐⭐⭐ Repeated University Question" },
-    { "id": 3, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "⭐⭐ Key Characteristics" },
-    { "id": 4, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "⭐⭐ Practical Application Note" }
+    { "id": 1, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "${prioritySample3}" },
+    { "id": 2, "question": "...", "answer": "...", "importance_stars": 3, "priority_tag": "${prioritySample3}" },
+    { "id": 3, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "${prioritySample3}" },
+    { "id": 4, "question": "...", "answer": "...", "importance_stars": 2, "priority_tag": "${prioritySample3}" }
   ],
   "questions_8mark": [
     {
       "id": 1,
-      "question": "8-mark university exam analytical question?",
+      "question": "${isTamil ? 'பல்கலைக்கழக 8-மதிப்பெண் பகுப்பாய்வு வினா?' : '8-mark university exam analytical question?'}",
       "importance_stars": 3,
-      "priority_tag": "⭐⭐⭐ Core Part B University Question",
+      "priority_tag": "${prioritySample8}",
       "answer": {
         "definition": "1. Definition: Formal highlighted [DEFINITION BOX: ...] statement and concept background.",
         "architecture_structure": "2. Architecture & Structure: Detailed component breakdown, memory layout, and reference diagram description.",
@@ -797,15 +805,16 @@ router.post('/chat', async (req, res) => {
     const isExplicitScanRequest = /summary|summarize|scanned|this pdf|this document|uploaded file|from notes|from scan|in this pdf|in this scan/i.test(effectiveQuery);
     const effectiveContext = isExplicitScanRequest ? (context || '') : '';
 
-    const langGuideline = `LANGUAGE & DEFINITION FORMAT REQUIREMENTS:
-- Primary Output: ALL main technical explanations, definitions, architecture descriptions, operation steps, Big-O notations, and programming code MUST BE WRITTEN STRICTLY IN ENGLISH.
-- Multilingual Handling / Tamil Note:
-  * Even if the user writes, speaks, or asks in Tamil (or other languages), the core technical answer, headings, code, and university exam points must remain strictly in English.
-  * IF the user speaks or writes in Tamil (or when Tamil explanation is requested):
-    At the very bottom of your answer, provide a short, clear 2-3 sentence Tamil summary note under the heading:
-    📌 **தமிழ் குறிப்பு / எளிய விளக்கம் (Tamil Summary Note):**
-    [2-3 short, clear sentences in simple, modern conversational Tamil explaining the core intuition].
-  * Code, variable names, and technical terms must NEVER be translated into Tamil.`;
+    const isChatTamil = (effectiveLang === 'ta') || /[\u0B80-\u0BFF]/.test(effectiveQuery) || /[\u0B80-\u0BFF]/.test(context || '');
+    const langGuideline = isChatTamil
+      ? `STRICT LANGUAGE DIRECTIVE (TAMIL MODE):
+Write the entire output only in the detected language (TAMIL). Never mix languages in written text.
+- Primary Output: ALL explanations, headings, bullet points, definitions, and answers must be written 100% in clear, natural Tamil.
+- Unavoidable programming code, math symbols, numbers, and technical variable names remain in standard notation, but all prose, step explanations, and headings must be strictly in Tamil.
+- Do NOT output English paragraphs, English headings, or English labels.`
+      : `STRICT LANGUAGE DIRECTIVE (ENGLISH MODE):
+Write the entire output only in the detected language (ENGLISH). Never mix languages in written text.
+- Primary Output: All technical explanations, definitions, architecture descriptions, operation steps, and answers must be 100% in English with zero Tamil words.`;
 
     const systemInstruction = `You are an advanced, context-aware AI study assistant inside EduMind AI, functioning with the intelligence and capabilities of Gemini and ChatGPT.
 You can read text, transcribe messy handwriting, examine diagrams, solve mathematical formulas, answer general knowledge and curriculum queries, and generate visual assets.
@@ -1465,6 +1474,7 @@ router.post('/story-convert', async (req, res) => {
     const chosenLangStyle = langStyleMap[effectiveLang] || langStyleMap.en;
 
     const systemInstruction = `You are EDU Mind AI's Friendly Academic Storyteller & Voice Tutor.
+Write the entire output only in the detected language (${effectiveLang === 'ta' ? 'Tamil' : 'English'}). Never mix languages in written text.
 Your mission: Analyze the user's uploaded syllabus or theory text and turn it into a clear, engaging, easy-to-understand spoken audio lesson.
 
 CRITICAL TONE & ACCESSIBILITY REQUIREMENTS:
@@ -2569,6 +2579,7 @@ async function handleSolveMath(req, res) {
 You write on a chalkboard and speak to the students with a warm, caring, encouraging presence.
 
 CRITICAL LANGUAGE RULES:
+Write the entire output only in the detected language. Never mix languages in written text.
 1. DETECT THE LANGUAGE OF THE QUESTION:
    - Carefully inspect the uploaded image or text to determine if the question is written in TAMIL or ENGLISH.
 2. IF THE QUESTION IS IN TAMIL:
